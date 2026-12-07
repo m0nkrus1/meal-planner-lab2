@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:meal_planner/core/routes.dart';
 import 'package:meal_planner/core/ui/state_views.dart';
 import 'package:meal_planner/features/catalogue/catalogue_notifier.dart';
 import 'package:meal_planner/features/catalogue/catalogue_repository.dart';
 import 'package:meal_planner/features/catalogue/catalogue_state.dart';
 import 'package:meal_planner/features/catalogue/meal.dart';
 import 'package:meal_planner/features/catalogue/meal_card.dart';
+import 'package:meal_planner/features/catalogue/meal_detail_screen.dart';
 
 /// The catalogue: search box, then loading / error / empty / data (R21).
 /// The screen owns a [CatalogueNotifier]; it is not a ChangeNotifier itself.
@@ -72,6 +74,20 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
     _controller.clear();
     _runSearch(_initialQuery);
   }
+
+  void _openDetail(Meal meal) {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: mealDetailRoute),
+          builder: (context) => MealDetailScreen(meal: meal),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCard(Meal meal) =>
+      MealCard(meal, onTap: () => _openDetail(meal));
 
   @override
   Widget build(BuildContext context) {
@@ -155,7 +171,7 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(8),
       itemCount: items.length,
-      itemBuilder: (context, index) => MealCard(items[index]),
+      itemBuilder: (context, index) => _buildCard(items[index]),
     );
   }
 
@@ -168,7 +184,7 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
         mainAxisExtent: MealCard.extent,
       ),
       itemCount: items.length,
-      itemBuilder: (context, index) => MealCard(items[index]),
+      itemBuilder: (context, index) => _buildCard(items[index]),
     );
   }
 }
