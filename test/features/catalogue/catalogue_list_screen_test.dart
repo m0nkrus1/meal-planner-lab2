@@ -7,6 +7,7 @@ import 'package:meal_planner/features/catalogue/catalogue_repository.dart';
 import 'package:meal_planner/features/catalogue/fake_catalogue_repository.dart';
 import 'package:meal_planner/features/catalogue/meal.dart';
 import 'package:meal_planner/features/catalogue/meal_card.dart';
+import 'package:meal_planner/features/catalogue/meal_detail_screen.dart';
 
 import 'gated_catalogue_repository.dart';
 
@@ -182,6 +183,30 @@ void main() {
       await pumpData(tester, const Size(800, 600));
 
       expect(find.byType(GridView), findsOneWidget);
+      expect(find.byType(MealCard), findsNWidgets(2));
+    });
+  });
+
+  group('navigation', () {
+    testWidgets('tapping a card opens its detail screen, back returns', (
+      tester,
+    ) async {
+      await pumpScreen(tester, FakeCatalogueRepository(meals: [soup, pasta]));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Tomato Soup'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MealDetailScreen), findsOneWidget);
+      final detail = tester.widget<MealDetailScreen>(
+        find.byType(MealDetailScreen),
+      );
+      expect(detail.meal, soup);
+
+      await tester.pageBack(); // the automatic back button (R28)
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MealDetailScreen), findsNothing);
       expect(find.byType(MealCard), findsNWidgets(2));
     });
   });
