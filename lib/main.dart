@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:meal_planner/core/api/api_client.dart';
 import 'package:meal_planner/core/api/secure_store.dart';
 import 'package:meal_planner/core/dependencies.dart';
+import 'package:meal_planner/features/catalogue/catalogue_list_screen.dart';
 import 'package:meal_planner/features/catalogue/http_catalogue_repository.dart';
 
 const _mealDbBasePath = '/api/json/v1/1';
@@ -31,12 +32,26 @@ Dependencies buildDependencies({
   );
 }
 
+/// Composition root: the one place that wires the app together (R19).
 void main() {
-  // ignore: unused_local_variable
   final deps = buildDependencies(
     mealDbHost: 'www.themealdb.com',
-    apiHost: 'YOUR_MOCKAPI_HOST',
-    storage: null,
+    apiHost: 'YOUR_MOCKAPI_HOST', // TODO(step 6): real MockAPI.io host
   );
-  runApp(Container());
+  runApp(MealPlannerApp(deps: deps));
+}
+
+class MealPlannerApp extends StatelessWidget {
+  const MealPlannerApp({required this.deps, super.key});
+
+  final Dependencies deps;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Meal Planner',
+      theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.green),
+      home: CatalogueListScreen(deps.catalogueRepository),
+    );
+  }
 }

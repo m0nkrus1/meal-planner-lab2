@@ -1,0 +1,174 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:meal_planner/core/ui/state_views.dart';
+import 'package:meal_planner/features/catalogue/catalogue_notifier.dart';
+import 'package:meal_planner/features/catalogue/catalogue_repository.dart';
+import 'package:meal_planner/features/catalogue/catalogue_state.dart';
+import 'package:meal_planner/features/catalogue/meal.dart';
+import 'package:meal_planner/features/catalogue/meal_card.dart';
+
+/// The catalogue: search box, then loading / error / empty / data (R21).
+/// The screen owns a [CatalogueNotifier]; it is not a ChangeNotifier itself.
+class CatalogueListScreen extends StatefulWidget {
+  const CatalogueListScreen(this.repository, {super.key});
+
+  final CatalogueRepository repository;
+
+  @override
+  State<CatalogueListScreen> createState() => _CatalogueListScreenState();
+}
+
+class _CatalogueListScreenState extends State<CatalogueListScreen> {
+  static const _debounceDelay = Duration(milliseconds: 350);
+
+  /// R27: a grid from this width up, a list below it.
+  static const _gridBreakpoint = 600.0;
+
+  /// What the first search asks for, and what "Очистить" goes back to.
+  static const _initialQuery = '';
+
+  late final CatalogueNotifier _notifier;
+  final _controller = TextEditingController();
+  Timer? _debounce;
+  String _query = _initialQuery;
+
+  @override
+  void initState() {
+    super.initState();
+    _notifier = CatalogueNotifier(widget.repository);
+    _runSearch(_initialQuery);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _controller.dispose();
+    _notifier.dispose();
+    super.dispose();
+  }
+
+  void _runSearch(String query) {
+    _query = query.trim();
+    unawaited(_notifier.search(_query));
+  }
+
+  /// R22: typing waits for a pause, so a burst of letters is one request.
+  void _onQueryChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(_debounceDelay, () => _runSearch(value));
+  }
+
+  /// Done on the keyboard searches at once and drops the pending timer.
+  void _onSubmitted(String value) {
+    _debounce?.cancel();
+    _runSearch(value);
+  }
+
+  void _retry() => unawaited(_notifier.search(_query));
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _controller.clear();
+    _runSearch(_initialQuery);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Каталог'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(64),
+          child: _buildSearchField(context),
+        ),
+      ),
+      // R18: the only place that listens; callbacks just call the notifier.
+      body: ListenableBuilder(
+        listenable: _notifier,
+        builder: (context, _) => _buildBody(_notifier.state),
+      ),
+    );
+  }
+
+  Widget _buildSearchField(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: TextField(
+        controller: _controller,
+        textInputAction: TextInputAction.search,
+        onChanged: _onQueryChanged,
+        onSubmitted: _onSubmitted,
+        onTapOutside: (_) => FocusScope.of(context).unfocus(),
+        decoration: const InputDecoration(
+          hintText: 'Поиск блюда',
+          prefixIcon: Icon(Icons.search),
+          filled: true,
+          isDense: true,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(24)),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(CatalogueState state) => switch (state) {
+    CatalogueLoading() => const LoadingView(),
+    CatalogueError(:final error) => ErrorView(error, onRetry: _retry),
+    CatalogueEmpty() => EmptyView(
+      'Ничего не найдено',
+      actionLabel: 'Очистить',
+      onAction: _clearSearch,
+    ),
+    CatalogueData(:final items, :final isStale) => _buildData(items, isStale),
+  };
+
+  Widget _buildData(List<Meal> items, bool isStale) {
+    return Column(
+      children: [
+        if (isStale)
+          MaterialBanner(
+            content: const Text('Показаны сохранённые данные'),
+            actions: [
+              TextButton(onPressed: _retry, child: const Text('Обновить')),
+            ],
+          ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => _notifier.search(_query),
+            child: LayoutBuilder(
+              builder: (context, constraints) =>
+                  constraints.maxWidth >= _gridBreakpoint
+                  ? _buildGrid(items)
+                  : _buildList(items),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildList(List<Meal> items) {
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(8),
+      itemCount: items.length,
+      itemBuilder: (context, index) => MealCard(items[index]),
+    );
+  }
+
+  Widget _buildGrid(List<Meal> items) {
+    return GridView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(8),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisExtent: MealCard.extent,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, index) => MealCard(items[index]),
+    );
+  }
+}
