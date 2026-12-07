@@ -27,6 +27,20 @@ class ApiClient {
     // ignore: prefer_initializing_formals
     : _storage = storage;
 
+  /// Production wiring with a real http.Client. It lives here so that only
+  /// core/api names the http package (R10); buildDependencies uses it as the
+  /// default factory and tests replace it with a MockClient.
+  static ApiClient live({
+    required String host,
+    String basePath = '',
+    SecureStore? storage,
+  }) => ApiClient(
+    http.Client(),
+    host: host,
+    basePath: basePath,
+    storage: storage,
+  );
+
   /// The one place to change the timeout (defence task 3).
   static const defaultTimeout = Duration(seconds: 10);
 
