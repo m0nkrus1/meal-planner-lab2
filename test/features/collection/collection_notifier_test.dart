@@ -173,4 +173,40 @@ void main() {
       },
     );
   });
+
+  group('count (what the badge selects)', () {
+    test('is 0 while loading, then the number of plans', () async {
+      final notifier = build(
+        FakeMealPlanRepository(plans: [plan('a', 'Soup'), plan('b', 'Pasta')]),
+      );
+      expect(notifier.count, 0);
+
+      await notifier.load();
+
+      expect(notifier.count, 2);
+    });
+
+    test('follows a delete, and is 0 when the list is empty', () async {
+      final notifier = build(
+        FakeMealPlanRepository(plans: [plan('a', 'Soup')]),
+      );
+      await notifier.load();
+      expect(notifier.count, 1);
+
+      await notifier.delete('a');
+
+      expect(notifier.state, isA<CollectionEmpty>());
+      expect(notifier.count, 0);
+    });
+
+    test('is 0 after an error', () async {
+      final notifier = build(
+        FakeMealPlanRepository(failWith: const NoConnectionException()),
+      );
+
+      await notifier.load();
+
+      expect(notifier.count, 0);
+    });
+  });
 }

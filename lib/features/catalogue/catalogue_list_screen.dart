@@ -4,18 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:meal_planner/core/routes.dart';
 import 'package:meal_planner/core/ui/state_views.dart';
 import 'package:meal_planner/features/catalogue/catalogue_notifier.dart';
-import 'package:meal_planner/features/catalogue/catalogue_repository.dart';
 import 'package:meal_planner/features/catalogue/catalogue_state.dart';
 import 'package:meal_planner/features/catalogue/meal.dart';
 import 'package:meal_planner/features/catalogue/meal_card.dart';
 import 'package:meal_planner/features/catalogue/meal_detail_screen.dart';
+import 'package:provider/provider.dart';
 
 /// The catalogue: search box, then loading / error / empty / data (R21).
-/// The screen owns a [CatalogueNotifier]; it is not a ChangeNotifier itself.
+/// The [CatalogueNotifier] is provided from above (AppShell); this screen only
+/// finds it: `watch` in build, `read` in callbacks (R18).
 class CatalogueListScreen extends StatefulWidget {
-  const CatalogueListScreen(this.repository, {super.key});
-
-  final CatalogueRepository repository;
+  const CatalogueListScreen({super.key});
 
   @override
   State<CatalogueListScreen> createState() => _CatalogueListScreenState();
@@ -30,7 +29,6 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
   /// What the first search asks for, and what "Очистить" goes back to.
   static const _initialQuery = '';
 
-  late final CatalogueNotifier _notifier;
   final _controller = TextEditingController();
   Timer? _debounce;
   String _query = _initialQuery;
@@ -38,21 +36,22 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
   @override
   void initState() {
     super.initState();
-    _notifier = CatalogueNotifier(widget.repository);
-    _runSearch(_initialQuery);
+    // The first search starts after the first frame, which shows Loading.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _runSearch(_initialQuery);
+    });
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _controller.dispose();
-    _notifier.dispose();
     super.dispose();
   }
 
   void _runSearch(String query) {
     _query = query.trim();
-    unawaited(_notifier.search(_query));
+    unawaited(context.read<CatalogueNotifier>().search(_query));
   }
 
   /// R22: typing waits for a pause, so a burst of letters is one request.
@@ -67,7 +66,7 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
     _runSearch(value);
   }
 
-  void _retry() => unawaited(_notifier.search(_query));
+  void _retry() => unawaited(context.read<CatalogueNotifier>().search(_query));
 
   void _clearSearch() {
     _debounce?.cancel();
@@ -91,6 +90,8 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // R18: watch lives in build and nowhere else.
+    final state = context.watch<CatalogueNotifier>().state;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Каталог'),
@@ -99,11 +100,7 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
           child: _buildSearchField(context),
         ),
       ),
-      // R18: the only place that listens; callbacks just call the notifier.
-      body: ListenableBuilder(
-        listenable: _notifier,
-        builder: (context, _) => _buildBody(_notifier.state),
-      ),
+      body: _buildBody(state),
     );
   }
 
@@ -153,7 +150,7 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
           ),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: () => _notifier.search(_query),
+            onRefresh: () => context.read<CatalogueNotifier>().search(_query),
             child: LayoutBuilder(
               builder: (context, constraints) =>
                   constraints.maxWidth >= _gridBreakpoint
