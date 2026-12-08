@@ -93,20 +93,18 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
     // R18: watch lives in build and nowhere else.
     final state = context.watch<CatalogueNotifier>().state;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Каталог'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(64),
-          child: _buildSearchField(context),
-        ),
+      body: Column(
+        children: [
+          _buildSearchField(context),
+          Expanded(child: _buildBody(state)),
+        ],
       ),
-      body: _buildBody(state),
     );
   }
 
   Widget _buildSearchField(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: TextField(
         controller: _controller,
         textInputAction: TextInputAction.search,

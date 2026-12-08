@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 
 /// The user's collection: loading / error / empty / data (R21), create and
 /// edit through the form, delete after a confirmation dialog (R23).
+/// No AppBar here: the shared one, with sign-out, lives in AppShell.
 /// The [CollectionNotifier] is provided from above (AppShell): `watch` in
 /// build, `read` in callbacks (R18).
 class CollectionListScreen extends StatefulWidget {
@@ -83,7 +84,6 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
     // R18: watch lives in build and nowhere else.
     final state = context.watch<CollectionNotifier>().state;
     return Scaffold(
-      appBar: AppBar(title: const Text('Коллекция')),
       body: _buildBody(state),
       floatingActionButton: FloatingActionButton(
         tooltip: 'Добавить план',

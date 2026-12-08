@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:meal_planner/core/dependencies.dart';
+import 'package:meal_planner/features/auth/auth_notifier.dart';
 import 'package:meal_planner/features/catalogue/catalogue_list_screen.dart';
 import 'package:meal_planner/features/catalogue/catalogue_notifier.dart';
 import 'package:meal_planner/features/collection/collection_badge.dart';
@@ -8,12 +12,12 @@ import 'package:meal_planner/features/collection/collection_notifier.dart';
 import 'package:meal_planner/features/collection/meal_plan_repository.dart';
 import 'package:provider/provider.dart';
 
-/// Two tabs: the catalogue and the user's collection.
+/// Two tabs under one AppBar with the sign-out button.
 ///
 /// The notifiers are created here, once, by Provider (R17): the screens only
 /// find them (watch in build, read in callbacks, R18). Provider also disposes
-/// them when the shell goes away. An IndexedStack keeps both screens alive, so
-/// a search text or a scroll position survives a tab switch.
+/// them when the shell goes away, for example after sign-out. An IndexedStack
+/// keeps both screens alive, so a search text survives a tab switch.
 class AppShell extends StatefulWidget {
   const AppShell({required this.deps, super.key});
 
@@ -24,7 +28,23 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  static const _titles = ['Каталог', 'Коллекция'];
+
   int _index = 0;
+
+  /// R29: sign-out deletes the token. If the store cannot, the user stays
+  /// signed in and is told. read before the await: no context after the gap.
+  Future<void> _signOut() async {
+    final auth = context.read<AuthNotifier>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await auth.signOut();
+    } on PlatformException {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Не удалось выйти. Попробуйте ещё раз.')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +62,16 @@ class _AppShellState extends State<AppShell> {
         ),
       ],
       child: Scaffold(
+        appBar: AppBar(
+          title: Text(_titles[_index]),
+          actions: [
+            IconButton(
+              tooltip: 'Выйти',
+              icon: const Icon(Icons.logout),
+              onPressed: () => unawaited(_signOut()),
+            ),
+          ],
+        ),
         body: IndexedStack(
           index: _index,
           children: const [CatalogueListScreen(), CollectionListScreen()],
