@@ -1,59 +1,50 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:meal_planner/core/api/api_client.dart';
+import 'package:meal_planner/core/api/secure_store.dart';
 import 'package:meal_planner/core/app_shell.dart';
-import 'package:meal_planner/core/dependencies.dart';
+import 'package:meal_planner/features/auth/auth_notifier.dart';
+import 'package:meal_planner/features/auth/auth_state.dart';
 import 'package:meal_planner/features/catalogue/catalogue_list_screen.dart';
-import 'package:meal_planner/features/catalogue/fake_catalogue_repository.dart';
-import 'package:meal_planner/features/catalogue/meal.dart';
 import 'package:meal_planner/features/collection/collection_list_screen.dart';
-import 'package:meal_planner/features/collection/fake_meal_plan_repository.dart';
-import 'package:meal_planner/features/collection/meal_plan.dart';
+import 'package:provider/provider.dart';
 
-/// [plans] is how many plans the fake collection starts with.
-Dependencies fakeDeps({int plans = 1}) {
-  final api = ApiClient(
-    MockClient((_) async => http.Response('[]', 200)),
-    host: 'unused.test',
-  );
-  return Dependencies(
-    catalogueApi: api,
-    collectionApi: api,
-    catalogueRepository: FakeCatalogueRepository(
-      meals: [const Meal(id: '1', name: 'Tomato Soup')],
-    ),
-    collectionRepository: FakeMealPlanRepository(
-      plans: [
-        for (var i = 0; i < plans; i++)
-          MealPlan(
-            id: 'p$i',
-            recipeId: '1',
-            recipe: 'Soup $i',
-            day: DateTime(2099, 1, 1),
-            servings: 2,
-            done: false,
-          ),
-      ],
-    ),
-  );
-}
+import 'api/failing_secure_store.dart';
+import 'api/fake_secure_store.dart';
+import 'fake_dependencies.dart';
 
-Future<void> pumpShell(WidgetTester tester, {int plans = 1}) async {
+/// AuthNotifier sits above the app in production, so it does here too.
+Future<AuthNotifier> pumpShell(
+  WidgetTester tester, {
+  int plans = 1,
+  SecureStore? store,
+}) async {
+  final auth = AuthNotifier(store ?? FakeSecureStore('fake-jwt-alice'));
+  addTearDown(auth.dispose);
+  await auth.load();
   await tester.pumpWidget(
-    MaterialApp(
-      home: AppShell(deps: fakeDeps(plans: plans)),
+    ChangeNotifierProvider<AuthNotifier>.value(
+      value: auth,
+      child: MaterialApp(
+        home: AppShell(deps: fakeDependencies(plans: plans)),
+      ),
     ),
   );
   await tester.pumpAndSettle();
+  return auth;
 }
+
+/// The label in the bottom bar (the AppBar title may say the same word).
+Finder navItem(String label) =>
+    find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+
+Finder appBarTitle(String title) =>
+    find.descendant(of: find.byType(AppBar), matching: find.text(title));
 
 Finder inNavigationBar(Finder matching) =>
     find.descendant(of: find.byType(NavigationBar), matching: matching);
 
 void main() {
-  group('tabs', () {
+  group('tabs and the shared AppBar', () {
     testWidgets('opens on the catalogue; the second tab shows the collection', (
       tester,
     ) async {
@@ -61,13 +52,26 @@ void main() {
 
       expect(find.byType(CatalogueListScreen), findsOneWidget);
       expect(find.byType(CollectionListScreen), findsNothing); // offstage
+      expect(appBarTitle('Каталог'), findsOneWidget);
 
-      await tester.tap(find.text('Коллекция'));
+      await tester.tap(navItem('Коллекция'));
       await tester.pumpAndSettle();
 
       expect(find.byType(CollectionListScreen), findsOneWidget);
       expect(find.byType(CatalogueListScreen), findsNothing); // offstage
+      expect(appBarTitle('Коллекция'), findsOneWidget);
       expect(find.text('Soup 0'), findsOneWidget);
+    });
+
+    testWidgets('there is exactly one AppBar for both tabs', (tester) async {
+      await pumpShell(tester);
+
+      expect(find.byType(AppBar), findsOneWidget);
+
+      await tester.tap(navItem('Коллекция'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppBar), findsOneWidget);
     });
 
     testWidgets('switching tabs keeps the catalogue search text', (
@@ -78,14 +82,52 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Коллекция'));
+      await tester.tap(navItem('Коллекция'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Каталог'));
+      await tester.tap(navItem('Каталог'));
       await tester.pumpAndSettle();
 
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.controller?.text, 'soup');
     });
+  });
+
+  group('sign out (R29)', () {
+    testWidgets('the logout button deletes the token and signs out', (
+      tester,
+    ) async {
+      final store = FakeSecureStore('fake-jwt-alice');
+      final auth = await pumpShell(tester, store: store);
+      expect(auth.state, isA<AuthSignedIn>());
+
+      await tester.tap(find.byTooltip('Выйти'));
+      await tester.pump();
+
+      expect(store.token, isNull);
+      expect(auth.state, isA<AuthSignedOut>());
+    });
+
+    testWidgets(
+      'if the token cannot be deleted the user is told and stays in',
+      (tester) async {
+        final store = FailingSecureStore(
+          token: 'fake-jwt-alice',
+          deleteError: storageFailure(),
+        );
+        final auth = await pumpShell(tester, store: store);
+
+        await tester.tap(find.byTooltip('Выйти'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 750));
+
+        expect(
+          find.text('Не удалось выйти. Попробуйте ещё раз.'),
+          findsOneWidget,
+        );
+        expect(auth.state, isA<AuthSignedIn>());
+        expect(store.token, 'fake-jwt-alice');
+      },
+    );
   });
 
   group('collection badge (R18, select)', () {
@@ -112,7 +154,7 @@ void main() {
       tester,
     ) async {
       await pumpShell(tester, plans: 3);
-      await tester.tap(find.text('Коллекция'));
+      await tester.tap(navItem('Коллекция'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Удалить').first);
