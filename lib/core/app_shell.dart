@@ -69,7 +69,10 @@ class _AppShellState extends State<AppShell> {
         // list screen hands it the repository explicitly.
         Provider<MealPlanRepository>.value(value: deps.collectionRepository),
         ChangeNotifierProvider(
-          create: (_) => CatalogueNotifier(deps.catalogueRepository),
+          create: (_) => CatalogueNotifier(
+            deps.catalogueRepository,
+            cache: deps.catalogueCache,
+          ),
         ),
         ChangeNotifierProvider(
           create: (_) => CollectionNotifier(deps.collectionRepository),

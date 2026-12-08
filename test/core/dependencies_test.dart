@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:meal_planner/core/api/api_client.dart';
 import 'package:meal_planner/core/api/secure_store.dart';
 import 'package:meal_planner/core/dependencies.dart';
+import 'package:meal_planner/features/catalogue/catalogue_cache.dart';
 
 import 'api/fake_secure_store.dart';
 
@@ -16,10 +19,12 @@ Dependencies build(
   List<http.Request> seen, {
   SecureStore? storage,
   String body = '{"meals": null}',
+  CatalogueCache? catalogueCache,
 }) => buildDependencies(
   mealDbHost: mealDbHost,
   apiHost: apiHost,
   storage: storage,
+  catalogueCache: catalogueCache,
   createApiClient:
       ({
         required String host,
@@ -129,5 +134,21 @@ void main() {
         expect(seen.single.headers['Authorization'], 'Bearer secret');
       },
     );
+  });
+
+  group('catalogue cache (R30)', () {
+    test('Dependencies has a CatalogueCache by default', () {
+      final deps = build([]);
+
+      expect(deps.catalogueCache, isA<CatalogueCache>());
+    });
+
+    test('a cache passed in is the one used', () {
+      final cache = CatalogueCache(Directory.systemTemp);
+
+      final deps = build([], catalogueCache: cache);
+
+      expect(deps.catalogueCache, same(cache));
+    });
   });
 }
