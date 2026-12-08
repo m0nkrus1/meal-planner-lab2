@@ -3,11 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_planner/core/api/api_exception.dart';
 import 'package:meal_planner/core/ui/state_views.dart';
 import 'package:meal_planner/features/catalogue/catalogue_list_screen.dart';
+import 'package:meal_planner/features/catalogue/catalogue_notifier.dart';
 import 'package:meal_planner/features/catalogue/catalogue_repository.dart';
 import 'package:meal_planner/features/catalogue/fake_catalogue_repository.dart';
 import 'package:meal_planner/features/catalogue/meal.dart';
 import 'package:meal_planner/features/catalogue/meal_card.dart';
 import 'package:meal_planner/features/catalogue/meal_detail_screen.dart';
+import 'package:provider/provider.dart';
 
 import 'gated_catalogue_repository.dart';
 
@@ -23,7 +25,14 @@ Future<void> pumpScreen(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(home: CatalogueListScreen(repository)));
+  await tester.pumpWidget(
+    MaterialApp(
+      home: ChangeNotifierProvider(
+        create: (_) => CatalogueNotifier(repository),
+        child: const CatalogueListScreen(),
+      ),
+    ),
+  );
 }
 
 void main() {

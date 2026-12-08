@@ -3,11 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_planner/core/api/api_exception.dart';
 import 'package:meal_planner/core/ui/state_views.dart';
 import 'package:meal_planner/features/collection/collection_list_screen.dart';
+import 'package:meal_planner/features/collection/collection_notifier.dart';
 import 'package:meal_planner/features/collection/fake_meal_plan_repository.dart';
 import 'package:meal_planner/features/collection/meal_plan.dart';
 import 'package:meal_planner/features/collection/meal_plan_card.dart';
 import 'package:meal_planner/features/collection/meal_plan_form_screen.dart';
 import 'package:meal_planner/features/collection/meal_plan_repository.dart';
+import 'package:provider/provider.dart';
 
 import 'gated_meal_plan_repository.dart';
 
@@ -25,7 +27,17 @@ Future<void> pumpScreen(WidgetTester tester, MealPlanRepository repo) async {
   tester.view.physicalSize = const Size(800, 1400);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(home: CollectionListScreen(repo)));
+  await tester.pumpWidget(
+    MaterialApp(
+      home: MultiProvider(
+        providers: [
+          Provider<MealPlanRepository>.value(value: repo),
+          ChangeNotifierProvider(create: (_) => CollectionNotifier(repo)),
+        ],
+        child: const CollectionListScreen(),
+      ),
+    ),
+  );
 }
 
 void main() {

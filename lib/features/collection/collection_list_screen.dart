@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:meal_planner/core/routes.dart';
 import 'package:meal_planner/core/ui/state_views.dart';
 import 'package:meal_planner/features/collection/collection_notifier.dart';
 import 'package:meal_planner/features/collection/collection_state.dart';
@@ -6,92 +9,114 @@ import 'package:meal_planner/features/collection/meal_plan.dart';
 import 'package:meal_planner/features/collection/meal_plan_card.dart';
 import 'package:meal_planner/features/collection/meal_plan_form_screen.dart';
 import 'package:meal_planner/features/collection/meal_plan_repository.dart';
+import 'package:provider/provider.dart';
 
+/// The user's collection: loading / error / empty / data (R21), create and
+/// edit through the form, delete after a confirmation dialog (R23).
+/// The [CollectionNotifier] is provided from above (AppShell): `watch` in
+/// build, `read` in callbacks (R18).
 class CollectionListScreen extends StatefulWidget {
-  const CollectionListScreen(this.repo, {super.key});
-  final MealPlanRepository repo;
+  const CollectionListScreen({super.key});
+
   @override
   State<CollectionListScreen> createState() => _CollectionListScreenState();
 }
 
 class _CollectionListScreenState extends State<CollectionListScreen> {
-  late final CollectionNotifier _notifier;
-
   @override
   void initState() {
     super.initState();
-    _notifier = CollectionNotifier(widget.repo);
-    _notifier.load();
+    // The first load starts after the first frame, which shows Loading.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(context.read<CollectionNotifier>().load());
+    });
   }
 
-  @override
-  void dispose() {
-    _notifier.dispose();
-    super.dispose();
-  }
+  void _retry() => unawaited(context.read<CollectionNotifier>().load());
 
-  Future<void> _openForm([MealPlan? initial]) async {
-    final saved = await Navigator.push<MealPlan>(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            MealPlanFormScreen(repository: widget.repo, initialPlan: initial),
+  /// R25: the form returns the saved plan through pop. The caller checks for
+  /// null (the user left without saving) and for mounted (the screen may be
+  /// gone) before reloading.
+  Future<void> _openForm([MealPlan? plan]) async {
+    // Read before the await: no BuildContext is used after the gap.
+    final repository = context.read<MealPlanRepository>();
+    final notifier = context.read<CollectionNotifier>();
+    final saved = await Navigator.of(context).push<MealPlan>(
+      MaterialPageRoute<MealPlan>(
+        settings: const RouteSettings(name: mealPlanFormRoute),
+        builder: (context) =>
+            MealPlanFormScreen(repository: repository, initialPlan: plan),
       ),
     );
-    if (saved != null && mounted) await _notifier.load();
+    if (saved == null || !mounted) return;
+    unawaited(notifier.load());
   }
 
-  Future<void> _delete(MealPlan plan) async {
-    final ok = await showDialog<bool>(
+  /// R23: delete always asks first, and the list reloads from the server.
+  Future<void> _confirmDelete(MealPlan plan) async {
+    final id = plan.id;
+    if (id == null) return;
+    final notifier = context.read<CollectionNotifier>();
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (context) => AlertDialog(
         title: const Text('Удалить?'),
+        content: Text('«${plan.recipe}» будет удалён из плана.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(context, false),
             child: const Text('Отмена'),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
             child: const Text('Удалить'),
           ),
         ],
       ),
     );
-    if (ok == true && mounted) await _notifier.delete(plan.id!);
+    if (confirmed != true || !mounted) return;
+    unawaited(notifier.delete(id));
   }
 
   @override
   Widget build(BuildContext context) {
+    // R18: watch lives in build and nowhere else.
+    final state = context.watch<CollectionNotifier>().state;
     return Scaffold(
-      appBar: AppBar(title: const Text('Моя коллекция')),
+      appBar: AppBar(title: const Text('Коллекция')),
+      body: _buildBody(state),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _openForm(),
+        tooltip: 'Добавить план',
+        onPressed: () => unawaited(_openForm()),
         child: const Icon(Icons.add),
       ),
-      body: ListenableBuilder(
-        listenable: _notifier,
-        builder: (context, _) => switch (_notifier.state) {
-          CollectionLoading() => const LoadingView(),
-          CollectionError(:final error) => ErrorView(
-            error,
-            onRetry: _notifier.load,
-          ),
-          CollectionEmpty() => EmptyView(
-            'Планов пока нет',
-            actionLabel: 'Добавить',
-            onAction: () => _openForm(),
-          ),
-          CollectionData(:final items) => ListView.builder(
-            itemCount: items.length,
-            itemBuilder: (context, i) => MealPlanCard(
-              items[i],
-              onTap: () => _openForm(items[i]),
-              onDelete: () => _delete(items[i]),
-            ),
-          ),
-        },
-      ),
+    );
+  }
+
+  Widget _buildBody(CollectionState state) => switch (state) {
+    CollectionLoading() => const LoadingView(),
+    CollectionError(:final error) => ErrorView(error, onRetry: _retry),
+    CollectionEmpty() => EmptyView(
+      'Планов пока нет',
+      actionLabel: 'Добавить',
+      onAction: () => unawaited(_openForm()),
+    ),
+    CollectionData(:final items) => _buildList(items),
+  };
+
+  Widget _buildList(List<MealPlan> items) {
+    return ListView.builder(
+      // Room under the last card for the floating action button.
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final plan = items[index];
+        return MealPlanCard(
+          plan,
+          onTap: () => unawaited(_openForm(plan)),
+          onDelete: () => unawaited(_confirmDelete(plan)),
+        );
+      },
     );
   }
 }
