@@ -24,7 +24,7 @@ class ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, message) = _describe(error);
+    final (icon, message) = describe(error);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -48,7 +48,7 @@ class ErrorView extends StatelessWidget {
 
   /// Exhaustive on purpose (R6): a new ApiException subclass will not compile
   /// until it gets a message here (defence task 2).
-  static (IconData, String) _describe(ApiException error) => switch (error) {
+  static (IconData, String) describe(ApiException error) => switch (error) {
     NoConnectionException() => (
       Icons.wifi_off,
       'Нет соединения. Проверьте интернет.',
