@@ -93,6 +93,16 @@ class _MealPlanFormScreenState extends State<MealPlanFormScreen> {
             .showSnackBar(SnackBar(content: Text(ErrorView.describe(e).$2)));
         setState(() => _saving = false);
       }
+    } on Object catch (e) {
+      debugPrint('save failed: $e');
+      if (mounted) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Не удалось сохранить план. Попробуйте ещё раз.'),
+          ),
+        );
+      }
     }
   }
 
