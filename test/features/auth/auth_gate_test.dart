@@ -6,11 +6,13 @@ import 'package:meal_planner/core/ui/state_views.dart';
 import 'package:meal_planner/features/auth/auth_gate.dart';
 import 'package:meal_planner/features/auth/auth_notifier.dart';
 import 'package:meal_planner/features/auth/auth_screen.dart';
+import 'package:meal_planner/features/settings/settings_notifier.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api/fake_secure_store.dart';
 import '../../core/api/gated_secure_store.dart';
 import '../../core/fake_dependencies.dart';
+import '../settings/fake_settings.dart';
 
 /// [load] reads the token before the first frame; pass false to stay in Loading.
 Future<AuthNotifier> pumpGate(
@@ -21,9 +23,13 @@ Future<AuthNotifier> pumpGate(
   final auth = AuthNotifier(store);
   addTearDown(auth.dispose);
   if (load) await auth.load();
+  final settings = await fakeSettings();
   await tester.pumpWidget(
-    ChangeNotifierProvider<AuthNotifier>.value(
-      value: auth,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<SettingsNotifier>.value(value: settings),
+        ChangeNotifierProvider<AuthNotifier>.value(value: auth),
+      ],
       child: MaterialApp(home: AuthGate(deps: fakeDependencies())),
     ),
   );
