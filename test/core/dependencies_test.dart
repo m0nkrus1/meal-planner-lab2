@@ -4,7 +4,6 @@ import 'package:http/testing.dart';
 import 'package:meal_planner/core/api/api_client.dart';
 import 'package:meal_planner/core/api/secure_store.dart';
 import 'package:meal_planner/core/dependencies.dart';
-import 'package:meal_planner/main.dart';
 
 import 'api/fake_secure_store.dart';
 
@@ -13,30 +12,33 @@ const apiHost = 'mock.test';
 
 /// Builds the real wiring, but every client talks to a MockClient that
 /// records the requests it receives.
-Dependencies build(List<http.Request> seen, {SecureStore? storage}) =>
-    buildDependencies(
-      mealDbHost: mealDbHost,
-      apiHost: apiHost,
-      storage: storage,
-      createApiClient:
-          ({
-            required String host,
-            required String basePath,
-            SecureStore? storage,
-          }) => ApiClient(
-            MockClient((request) async {
-              seen.add(request);
-              return http.Response(
-                '{"meals": null}',
-                200,
-                headers: {'content-type': 'application/json'},
-              );
-            }),
-            host: host,
-            basePath: basePath,
-            storage: storage,
-          ),
-    );
+Dependencies build(
+  List<http.Request> seen, {
+  SecureStore? storage,
+  String body = '{"meals": null}',
+}) => buildDependencies(
+  mealDbHost: mealDbHost,
+  apiHost: apiHost,
+  storage: storage,
+  createApiClient:
+      ({
+        required String host,
+        required String basePath,
+        SecureStore? storage,
+      }) => ApiClient(
+        MockClient((request) async {
+          seen.add(request);
+          return http.Response(
+            body,
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+        host: host,
+        basePath: basePath,
+        storage: storage,
+      ),
+);
 
 Future<void> callAllMethods(ApiClient api) async {
   await api.get('/x');
@@ -107,7 +109,25 @@ void main() {
       await deps.collectionApi.get('/x');
 
       expect(seen.single.url.host, apiHost);
-      expect(seen.single.url.path, '/api/v1/x');
+      expect(seen.single.url.path, '/x');
     });
+
+    test(
+      'the collection repository sends the token to the mock host',
+      () async {
+        final seen = <http.Request>[];
+        final deps = build(
+          seen,
+          storage: FakeSecureStore('secret'),
+          body: '[]',
+        );
+
+        expect(await deps.collectionRepository.getAll(), isEmpty);
+
+        expect(seen.single.url.host, apiHost);
+        expect(seen.single.url.path, '/meat-plans');
+        expect(seen.single.headers['Authorization'], 'Bearer secret');
+      },
+    );
   });
 }

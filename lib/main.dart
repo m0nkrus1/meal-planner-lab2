@@ -1,42 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:meal_planner/core/api/api_client.dart';
-import 'package:meal_planner/core/api/secure_store.dart';
+import 'package:meal_planner/core/app_shell.dart';
 import 'package:meal_planner/core/dependencies.dart';
-import 'package:meal_planner/features/catalogue/catalogue_list_screen.dart';
-import 'package:meal_planner/features/catalogue/http_catalogue_repository.dart';
 
-const _mealDbBasePath = '/api/json/v1/1';
+const _mealDbHost = 'www.themealdb.com';
 
-/// The R9 guarantee lives here and is proved by test/core/dependencies_test:
-/// the token leak is prevented at construction, not by convention.
-Dependencies buildDependencies({
-  required String mealDbHost,
-  required String apiHost,
-  SecureStore? storage,
-  String collectionBasePath = '/api/v1',
-  ApiClientFactory createApiClient = ApiClient.live,
-}) {
-  final catalogueApi = createApiClient(
-    host: mealDbHost,
-    basePath: _mealDbBasePath,
-  );
-  final collectionApi = createApiClient(
-    host: apiHost,
-    basePath: collectionBasePath,
-    storage: storage,
-  );
-  return Dependencies(
-    catalogueApi: catalogueApi,
-    collectionApi: collectionApi,
-    catalogueRepository: HttpCatalogueRepository(catalogueApi),
-  );
-}
+// TODO(step 7): move the hosts into lib/core/env.dart (R41).
+const _mockApiHost = '6b16806e4dc1db2e1e177ff2.mockapi.io';
 
 /// Composition root: the one place that wires the app together (R19).
+/// No SecureStore yet (login comes in step 6), so no Bearer token is sent.
 void main() {
   final deps = buildDependencies(
-    mealDbHost: 'www.themealdb.com',
-    apiHost: 'YOUR_MOCKAPI_HOST', // TODO(step 6): real MockAPI.io host
+    mealDbHost: _mealDbHost,
+    apiHost: _mockApiHost,
   );
   runApp(MealPlannerApp(deps: deps));
 }
@@ -51,7 +27,7 @@ class MealPlannerApp extends StatelessWidget {
     return MaterialApp(
       title: 'Meal Planner',
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.green),
-      home: CatalogueListScreen(deps.catalogueRepository),
+      home: AppShell(deps: deps),
     );
   }
 }
