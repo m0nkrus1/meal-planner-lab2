@@ -12,6 +12,7 @@ import 'package:meal_planner/features/catalogue/meal_detail_screen.dart';
 import 'package:provider/provider.dart';
 
 import 'gated_catalogue_repository.dart';
+import 'memory_catalogue_cache.dart';
 
 const soup = Meal(id: '1', name: 'Tomato Soup');
 const pasta = Meal(id: '2', name: 'Arrabiata Pasta');
@@ -21,6 +22,7 @@ Future<void> pumpScreen(
   WidgetTester tester,
   CatalogueRepository repository, {
   Size size = const Size(800, 600),
+  MemoryCatalogueCache? cache,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -28,7 +30,7 @@ Future<void> pumpScreen(
   await tester.pumpWidget(
     MaterialApp(
       home: ChangeNotifierProvider(
-        create: (_) => CatalogueNotifier(repository),
+        create: (_) => CatalogueNotifier(repository, cache: cache),
         child: const CatalogueListScreen(),
       ),
     ),
@@ -217,6 +219,87 @@ void main() {
 
       expect(find.byType(MealDetailScreen), findsNothing);
       expect(find.byType(MealCard), findsNWidgets(2));
+    });
+  });
+
+  group('offline cache (R30)', () {
+    const bannerText = 'Показаны сохранённые данные';
+
+    testWidgets('no connection + cache: the banner and the cached meals', (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        FakeCatalogueRepository(failWith: const NoConnectionException()),
+        cache: MemoryCatalogueCache([pasta]),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MaterialBanner), findsOneWidget);
+      expect(find.text(bannerText), findsOneWidget);
+      expect(find.text('Обновить'), findsOneWidget);
+      expect(find.byType(MealCard), findsOneWidget);
+      expect(find.text('Arrabiata Pasta'), findsOneWidget);
+      expect(find.byType(ErrorView), findsNothing);
+    });
+
+    testWidgets('no connection, no cache: ErrorView', (tester) async {
+      await pumpScreen(
+        tester,
+        FakeCatalogueRepository(failWith: const NoConnectionException()),
+        cache: MemoryCatalogueCache(),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ErrorView), findsOneWidget);
+      expect(find.byType(MaterialBanner), findsNothing);
+    });
+
+    testWidgets('a server error: ErrorView, no banner, even with a cache', (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        FakeCatalogueRepository(failWith: const ServerException(500)),
+        cache: MemoryCatalogueCache([pasta]),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ErrorView), findsOneWidget);
+      expect(find.byType(MaterialBanner), findsNothing);
+      expect(find.byType(MealCard), findsNothing);
+    });
+
+    testWidgets('fresh data: no banner', (tester) async {
+      await pumpScreen(
+        tester,
+        FakeCatalogueRepository(meals: [soup]),
+        cache: MemoryCatalogueCache([pasta]),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MaterialBanner), findsNothing);
+      expect(find.text('Tomato Soup'), findsOneWidget);
+    });
+
+    testWidgets('Обновить retries; back online the banner goes away', (
+      tester,
+    ) async {
+      final repo = FakeCatalogueRepository(
+        meals: [soup],
+        failWith: const NoConnectionException(),
+        failOnce: true,
+      );
+      await pumpScreen(tester, repo, cache: MemoryCatalogueCache([pasta]));
+      await tester.pumpAndSettle();
+      expect(find.text(bannerText), findsOneWidget);
+
+      await tester.tap(find.text('Обновить'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MaterialBanner), findsNothing);
+      expect(find.text('Tomato Soup'), findsOneWidget);
+      expect(repo.callCount, 2);
     });
   });
 }

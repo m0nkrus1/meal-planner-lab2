@@ -1,5 +1,6 @@
 import 'package:meal_planner/core/api/api_client.dart';
 import 'package:meal_planner/core/api/secure_store.dart';
+import 'package:meal_planner/features/catalogue/catalogue_cache.dart';
 import 'package:meal_planner/features/catalogue/catalogue_repository.dart';
 import 'package:meal_planner/features/catalogue/http_catalogue_repository.dart';
 import 'package:meal_planner/features/collection/http_meal_plan_repository.dart';
@@ -19,6 +20,7 @@ class Dependencies {
     required this.catalogueApi,
     required this.collectionApi,
     required this.catalogueRepository,
+    required this.catalogueCache,
     required this.collectionRepository,
   });
 
@@ -29,6 +31,9 @@ class Dependencies {
   final ApiClient collectionApi;
 
   final CatalogueRepository catalogueRepository;
+
+  /// The offline copy of the last catalogue result (R30, R32).
+  final CatalogueCache catalogueCache;
 
   /// The user's collection, over [collectionApi].
   final MealPlanRepository collectionRepository;
@@ -43,6 +48,7 @@ Dependencies buildDependencies({
   required String apiHost,
   SecureStore? storage,
   String collectionBasePath = '',
+  CatalogueCache? catalogueCache,
   ApiClientFactory createApiClient = ApiClient.live,
 }) {
   final catalogueApi = createApiClient(
@@ -58,6 +64,8 @@ Dependencies buildDependencies({
     catalogueApi: catalogueApi,
     collectionApi: collectionApi,
     catalogueRepository: HttpCatalogueRepository(catalogueApi),
+    // The default finds the documents directory on first use (R32).
+    catalogueCache: catalogueCache ?? CatalogueCache(),
     collectionRepository: HttpMealPlanRepository(collectionApi),
   );
 }
