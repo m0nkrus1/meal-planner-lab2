@@ -186,6 +186,8 @@ void main() {
 
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(appBarTitle('Настройки'), findsOneWidget);
+      // The pushed route still finds the shell's ProfileNotifier.
+      expect(find.text('Фото профиля'), findsOneWidget);
 
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();

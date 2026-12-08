@@ -1,15 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_planner/core/api/secure_store.dart';
 import 'package:meal_planner/features/auth/auth_notifier.dart';
 import 'package:meal_planner/features/auth/auth_state.dart';
+import 'package:meal_planner/features/profile/profile_notifier.dart';
 import 'package:meal_planner/features/settings/settings_notifier.dart';
 import 'package:meal_planner/features/settings/settings_screen.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api/failing_secure_store.dart';
 import '../../core/api/fake_secure_store.dart';
 import '../../core/api/gated_delete_secure_store.dart';
+import '../profile/fake_photo_permissions.dart';
+import '../profile/fake_photo_picker.dart';
 import 'fake_settings.dart';
 
 /// SettingsScreen pushed over a home page, as AppShell does, so the back
@@ -18,8 +24,16 @@ Future<(SettingsNotifier, AuthNotifier)> pumpSettings(
   WidgetTester tester, {
   Map<String, Object> values = const {},
   SecureStore? store,
+  FakePhotoPicker? picker,
+  FakePhotoPermissions? permissions,
 }) async {
   final settings = await fakeSettings(values);
+  final profile = ProfileNotifier(
+    settings,
+    picker ?? FakePhotoPicker(path: '/docs/profile.jpg'),
+    permissions ?? FakePhotoPermissions(),
+  );
+  addTearDown(profile.dispose);
   final auth = AuthNotifier(store ?? FakeSecureStore('fake-jwt-alice'));
   addTearDown(auth.dispose);
   await auth.load();
@@ -28,6 +42,7 @@ Future<(SettingsNotifier, AuthNotifier)> pumpSettings(
       providers: [
         ChangeNotifierProvider<SettingsNotifier>.value(value: settings),
         ChangeNotifierProvider<AuthNotifier>.value(value: auth),
+        ChangeNotifierProvider<ProfileNotifier>.value(value: profile),
       ],
       child: MaterialApp(
         home: Builder(
@@ -49,6 +64,14 @@ Future<(SettingsNotifier, AuthNotifier)> pumpSettings(
 }
 
 Finder signOutTile() => find.widgetWithText(ListTile, 'Выйти');
+
+Finder photoTile() => find.byKey(const Key('profilePhoto'));
+
+Future<void> chooseGallery(WidgetTester tester) async {
+  await tester.tap(photoTile());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Галерея'));
+}
 
 void main() {
   testWidgets('a pushed screen with a back button (R28)', (tester) async {
@@ -205,6 +228,165 @@ void main() {
       expect(auth.state, isA<AuthSignedIn>());
       expect(tester.widget<ListTile>(signOutTile()).enabled, isTrue);
       expect(find.byType(SettingsScreen), findsOneWidget);
+    });
+  });
+
+  group('profile photo (R31)', () {
+    testWidgets('no photo: "Не выбрано"; a tap opens the sheet', (
+      tester,
+    ) async {
+      await pumpSettings(tester);
+      expect(find.text('Не выбрано'), findsOneWidget);
+
+      await tester.tap(photoTile());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.text('Галерея'), findsOneWidget);
+      expect(find.text('Удалить'), findsNothing, reason: 'nothing to delete');
+    });
+
+    testWidgets('Галерея picks a photo and saves its path (R32)', (
+      tester,
+    ) async {
+      final picker = FakePhotoPicker(path: '/docs/profile.jpg');
+      final (settings, _) = await pumpSettings(tester, picker: picker);
+
+      await chooseGallery(tester);
+      await tester.pumpAndSettle();
+
+      expect(picker.callCount, 1);
+      expect(settings.photoPath, '/docs/profile.jpg');
+      expect(find.text('Нажмите, чтобы изменить'), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+
+    testWidgets('Cancel in the picker: no message, nothing changes', (
+      tester,
+    ) async {
+      final (settings, _) = await pumpSettings(
+        tester,
+        picker: FakePhotoPicker(), // null
+      );
+
+      await chooseGallery(tester);
+      await tester.pumpAndSettle();
+
+      expect(settings.photoPath, isNull);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('Удалить removes the photo', (tester) async {
+      final (settings, _) = await pumpSettings(
+        tester,
+        values: {'photo_path': '/docs/profile.jpg'},
+      );
+
+      await tester.tap(photoTile());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Удалить'));
+      await tester.pumpAndSettle();
+
+      expect(settings.photoPath, isNull);
+      expect(find.text('Не выбрано'), findsOneWidget);
+    });
+
+    testWidgets('denied: a SnackBar, no dialog', (tester) async {
+      await pumpSettings(
+        tester,
+        permissions: FakePhotoPermissions(PermissionStatus.denied),
+      );
+
+      await chooseGallery(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Разрешите доступ к фото в настройках'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('restricted: a SnackBar', (tester) async {
+      await pumpSettings(
+        tester,
+        permissions: FakePhotoPermissions(PermissionStatus.restricted),
+      );
+
+      await chooseGallery(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Недоступно на этом устройстве'), findsOneWidget);
+    });
+
+    testWidgets('permanentlyDenied: a dialog; Открыть настройки opens them', (
+      tester,
+    ) async {
+      final permissions = FakePhotoPermissions(
+        PermissionStatus.permanentlyDenied,
+      );
+      await pumpSettings(tester, permissions: permissions);
+
+      await chooseGallery(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text('Открыть настройки'), findsOneWidget);
+
+      await tester.tap(find.text('Открыть настройки'));
+      await tester.pumpAndSettle();
+
+      expect(permissions.openSettingsCount, 1);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('permanentlyDenied: Отмена closes the dialog, no settings', (
+      tester,
+    ) async {
+      final permissions = FakePhotoPermissions(
+        PermissionStatus.permanentlyDenied,
+      );
+      await pumpSettings(tester, permissions: permissions);
+
+      await chooseGallery(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Отмена'));
+      await tester.pumpAndSettle();
+
+      expect(permissions.openSettingsCount, 0);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('in flight: the tile is disabled with a spinner (R26)', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final picker = FakePhotoPicker(path: '/docs/profile.jpg', gate: gate);
+      await pumpSettings(tester, picker: picker);
+
+      await chooseGallery(tester);
+      // Not pumpAndSettle: the spinner never settles. 500 ms closes the sheet.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final tile = tester.widget<ListTile>(photoTile());
+      expect(tile.enabled, isFalse);
+      expect(tile.onTap, isNull);
+      expect(
+        find.descendant(
+          of: photoTile(),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(photoTile(), warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(picker.callCount, 1);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListTile>(photoTile()).enabled, isTrue);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
     });
   });
 }

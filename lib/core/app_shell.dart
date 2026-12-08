@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:image_picker/image_picker.dart';
 import 'package:meal_planner/core/dependencies.dart';
 import 'package:meal_planner/core/routes.dart';
 import 'package:meal_planner/features/auth/auth_notifier.dart';
@@ -11,6 +12,10 @@ import 'package:meal_planner/features/collection/collection_badge.dart';
 import 'package:meal_planner/features/collection/collection_list_screen.dart';
 import 'package:meal_planner/features/collection/collection_notifier.dart';
 import 'package:meal_planner/features/collection/meal_plan_repository.dart';
+import 'package:meal_planner/features/profile/profile_notifier.dart';
+import 'package:meal_planner/features/profile/real_image_picker.dart';
+import 'package:meal_planner/features/profile/real_photo_permissions.dart';
+import 'package:meal_planner/features/settings/settings_notifier.dart';
 import 'package:meal_planner/features/settings/settings_screen.dart';
 import 'package:provider/provider.dart';
 
@@ -49,12 +54,18 @@ class _AppShellState extends State<AppShell> {
   }
 
   /// R28: a pushed route, so SettingsScreen gets the back button for free.
-  void _openSettings() {
+  /// The new route is outside this subtree, so the ProfileNotifier is handed
+  /// over with `.value` ([context] must be below the MultiProvider).
+  void _openSettings(BuildContext context) {
+    final profile = context.read<ProfileNotifier>();
     unawaited(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: settingsRoute),
-          builder: (context) => const SettingsScreen(),
+          builder: (context) => ChangeNotifierProvider.value(
+            value: profile,
+            child: const SettingsScreen(),
+          ),
         ),
       ),
     );
@@ -77,15 +88,26 @@ class _AppShellState extends State<AppShell> {
         ChangeNotifierProvider(
           create: (_) => CollectionNotifier(deps.collectionRepository),
         ),
+        // SettingsNotifier is above the MaterialApp (main.dart).
+        ChangeNotifierProvider(
+          create: (context) => ProfileNotifier(
+            context.read<SettingsNotifier>(),
+            RealImagePicker(ImagePicker()),
+            const RealPhotoPermissions(),
+          ),
+        ),
       ],
       child: Scaffold(
         appBar: AppBar(
           title: Text(_titles[_index]),
           actions: [
-            IconButton(
-              tooltip: 'Настройки',
-              icon: const Icon(Icons.settings_outlined),
-              onPressed: _openSettings,
+            // Builder: a context below the MultiProvider.
+            Builder(
+              builder: (context) => IconButton(
+                tooltip: 'Настройки',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => _openSettings(context),
+              ),
             ),
             IconButton(
               tooltip: 'Выйти',

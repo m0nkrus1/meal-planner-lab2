@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:meal_planner/features/auth/auth_notifier.dart';
+import 'package:meal_planner/features/profile/profile_notifier.dart';
+import 'package:meal_planner/features/profile/profile_photo.dart';
 import 'package:meal_planner/features/settings/settings_notifier.dart';
 import 'package:provider/provider.dart';
 
-/// Theme, the collection's default filter and sign-out. Opened from the
-/// AppShell AppBar with push, so the AppBar has its own back button (R28).
-/// Stateful only for [_signingOut] (R26).
+/// Profile photo, theme, the collection's default filter and sign-out.
+/// Opened from the AppShell AppBar with push, so the AppBar has its own back
+/// button (R28). Stateful only for [_signingOut] (R26); the photo's in-flight
+/// flag lives in [ProfileNotifier].
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -25,7 +28,82 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  static const _galleryAction = 'gallery';
+  static const _deleteAction = 'delete';
+
   bool _signingOut = false;
+
+  /// Gallery, or Delete when there is a photo. Dismissing the sheet does
+  /// nothing.
+  Future<void> _showPhotoSheet() async {
+    final profile = context.read<ProfileNotifier>();
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Галерея'),
+              onTap: () => Navigator.pop(context, _galleryAction),
+            ),
+            if (profile.photoPath != null)
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Удалить'),
+                onTap: () => Navigator.pop(context, _deleteAction),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (action) {
+      case _galleryAction:
+        await _pickPhoto();
+      case _deleteAction:
+        profile.clearPhoto();
+    }
+  }
+
+  /// R31: after the picker, the notifier says what happened; the screen
+  /// shows it. Cancel in the picker leaves no error, so nothing is shown.
+  Future<void> _pickPhoto() async {
+    final profile = context.read<ProfileNotifier>();
+    final messenger = ScaffoldMessenger.of(context);
+    await profile.pickPhoto();
+    if (!mounted) return;
+    final error = profile.error;
+    if (profile.needsSettings) {
+      await _showOpenSettingsDialog(profile);
+    } else if (error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  /// permanentlyDenied: the app cannot ask again, only the system settings
+  /// can give the access back.
+  Future<void> _showOpenSettingsDialog(ProfileNotifier profile) async {
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Нет доступа к фото'),
+        content: Text(profile.error ?? ''),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Открыть настройки'),
+          ),
+        ],
+      ),
+    );
+    if (open == true) await profile.openAppSettings();
+  }
 
   Future<void> _signOut() async {
     // read before any await: no BuildContext is used after the gap.
@@ -69,10 +147,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     // R18: watch in build, read in callbacks.
     final settings = context.watch<SettingsNotifier>();
+    final picking = context.select<ProfileNotifier, bool>((p) => p.isPicking);
+    final photoPath = settings.photoPath;
     return Scaffold(
       appBar: AppBar(title: const Text('Настройки')),
       body: ListView(
         children: [
+          ListTile(
+            key: const Key('profilePhoto'),
+            leading: ProfilePhoto(path: photoPath, size: 56),
+            title: const Text('Фото профиля'),
+            subtitle: Text(
+              photoPath != null ? 'Нажмите, чтобы изменить' : 'Не выбрано',
+            ),
+            // R26: disabled with a spinner while the picker is open.
+            trailing: picking
+                ? const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : null,
+            enabled: !picking,
+            onTap: picking ? null : () => unawaited(_showPhotoSheet()),
+          ),
+          const Divider(),
           SwitchListTile(
             title: const Text('Тёмная тема'),
             secondary: const Icon(Icons.dark_mode_outlined),
