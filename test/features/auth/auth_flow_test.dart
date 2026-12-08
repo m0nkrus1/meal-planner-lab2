@@ -9,10 +9,16 @@ import 'package:meal_planner/main.dart';
 import '../../core/api/fake_secure_store.dart';
 import '../../core/api/gated_secure_store.dart';
 import '../../core/fake_dependencies.dart';
+import '../settings/fake_settings.dart';
 
-Future<void> pumpApp(WidgetTester tester, SecureStore store) {
-  return tester.pumpWidget(
-    MealPlannerApp(deps: fakeDependencies(), storage: store),
+Future<void> pumpApp(WidgetTester tester, SecureStore store) async {
+  final settings = await fakeSettings();
+  await tester.pumpWidget(
+    MealPlannerApp(
+      deps: fakeDependencies(),
+      storage: store,
+      settings: settings,
+    ),
   );
 }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:meal_planner/core/dependencies.dart';
+import 'package:meal_planner/core/routes.dart';
 import 'package:meal_planner/features/auth/auth_notifier.dart';
 import 'package:meal_planner/features/catalogue/catalogue_list_screen.dart';
 import 'package:meal_planner/features/catalogue/catalogue_notifier.dart';
@@ -10,6 +11,7 @@ import 'package:meal_planner/features/collection/collection_badge.dart';
 import 'package:meal_planner/features/collection/collection_list_screen.dart';
 import 'package:meal_planner/features/collection/collection_notifier.dart';
 import 'package:meal_planner/features/collection/meal_plan_repository.dart';
+import 'package:meal_planner/features/settings/settings_screen.dart';
 import 'package:provider/provider.dart';
 
 /// Two tabs under one AppBar with the sign-out button.
@@ -46,6 +48,18 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  /// R28: a pushed route, so SettingsScreen gets the back button for free.
+  void _openSettings() {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: settingsRoute),
+          builder: (context) => const SettingsScreen(),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final deps = widget.deps;
@@ -65,6 +79,11 @@ class _AppShellState extends State<AppShell> {
         appBar: AppBar(
           title: Text(_titles[_index]),
           actions: [
+            IconButton(
+              tooltip: 'Настройки',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: _openSettings,
+            ),
             IconButton(
               tooltip: 'Выйти',
               icon: const Icon(Icons.logout),

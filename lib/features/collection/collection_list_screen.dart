@@ -9,6 +9,7 @@ import 'package:meal_planner/features/collection/meal_plan.dart';
 import 'package:meal_planner/features/collection/meal_plan_card.dart';
 import 'package:meal_planner/features/collection/meal_plan_form_screen.dart';
 import 'package:meal_planner/features/collection/meal_plan_repository.dart';
+import 'package:meal_planner/features/settings/settings_notifier.dart';
 import 'package:provider/provider.dart';
 
 /// The user's collection: loading / error / empty / data (R21), create and
@@ -16,6 +17,10 @@ import 'package:provider/provider.dart';
 /// No AppBar here: the shared one, with sign-out, lives in AppShell.
 /// The [CollectionNotifier] is provided from above (AppShell): `watch` in
 /// build, `read` in callbacks (R18).
+///
+/// The default filter from [SettingsNotifier] (a MealStatus name, or null for
+/// all) only hides cards here; the notifier still holds the whole list, so the
+/// tab badge keeps counting every plan.
 class CollectionListScreen extends StatefulWidget {
   const CollectionListScreen({super.key});
 
@@ -83,8 +88,11 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
   Widget build(BuildContext context) {
     // R18: watch lives in build and nowhere else.
     final state = context.watch<CollectionNotifier>().state;
+    final filter = context.select<SettingsNotifier, String?>(
+      (s) => s.defaultFilter,
+    );
     return Scaffold(
-      body: _buildBody(state),
+      body: _buildBody(state, filter),
       floatingActionButton: FloatingActionButton(
         tooltip: 'Добавить план',
         onPressed: () => unawaited(_openForm()),
@@ -93,7 +101,7 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
     );
   }
 
-  Widget _buildBody(CollectionState state) => switch (state) {
+  Widget _buildBody(CollectionState state, String? filter) => switch (state) {
     CollectionLoading() => const LoadingView(),
     CollectionError(:final error) => ErrorView(error, onRetry: _retry),
     CollectionEmpty() => EmptyView(
@@ -101,8 +109,20 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
       actionLabel: 'Добавить',
       onAction: () => unawaited(_openForm()),
     ),
-    CollectionData(:final items) => _buildList(items),
+    CollectionData(:final items) => _buildFiltered(items, filter),
   };
+
+  Widget _buildFiltered(List<MealPlan> items, String? filter) {
+    final visible = filter == null
+        ? items
+        : items.where((p) => p.status.name == filter).toList();
+    if (visible.isEmpty) {
+      return const EmptyView(
+        'Нет планов для выбранного фильтра.\nИзмените его в настройках.',
+      );
+    }
+    return _buildList(visible);
+  }
 
   Widget _buildList(List<MealPlan> items) {
     return ListView.builder(

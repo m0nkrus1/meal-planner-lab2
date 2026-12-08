@@ -6,13 +6,17 @@ import 'package:meal_planner/features/auth/auth_notifier.dart';
 import 'package:meal_planner/features/auth/auth_state.dart';
 import 'package:meal_planner/features/catalogue/catalogue_list_screen.dart';
 import 'package:meal_planner/features/collection/collection_list_screen.dart';
+import 'package:meal_planner/features/settings/settings_notifier.dart';
+import 'package:meal_planner/features/settings/settings_screen.dart';
 import 'package:provider/provider.dart';
 
+import '../features/settings/fake_settings.dart';
 import 'api/failing_secure_store.dart';
 import 'api/fake_secure_store.dart';
 import 'fake_dependencies.dart';
 
-/// AuthNotifier sits above the app in production, so it does here too.
+/// AuthNotifier and SettingsNotifier sit above the app in production, so they
+/// do here too.
 Future<AuthNotifier> pumpShell(
   WidgetTester tester, {
   int plans = 1,
@@ -21,9 +25,13 @@ Future<AuthNotifier> pumpShell(
   final auth = AuthNotifier(store ?? FakeSecureStore('fake-jwt-alice'));
   addTearDown(auth.dispose);
   await auth.load();
+  final settings = await fakeSettings();
   await tester.pumpWidget(
-    ChangeNotifierProvider<AuthNotifier>.value(
-      value: auth,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<SettingsNotifier>.value(value: settings),
+        ChangeNotifierProvider<AuthNotifier>.value(value: auth),
+      ],
       child: MaterialApp(
         home: AppShell(deps: fakeDependencies(plans: plans)),
       ),
@@ -164,6 +172,26 @@ void main() {
 
       expect(inNavigationBar(find.text('2')), findsOneWidget);
       expect(inNavigationBar(find.text('3')), findsNothing);
+    });
+  });
+
+  group('settings (R28)', () {
+    testWidgets('the Настройки button opens SettingsScreen; back returns', (
+      tester,
+    ) async {
+      await pumpShell(tester);
+
+      await tester.tap(find.byTooltip('Настройки'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(appBarTitle('Настройки'), findsOneWidget);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SettingsScreen), findsNothing);
+      expect(appBarTitle('Каталог'), findsOneWidget);
     });
   });
 }

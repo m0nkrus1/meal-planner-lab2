@@ -9,8 +9,10 @@ import 'package:meal_planner/features/collection/meal_plan.dart';
 import 'package:meal_planner/features/collection/meal_plan_card.dart';
 import 'package:meal_planner/features/collection/meal_plan_form_screen.dart';
 import 'package:meal_planner/features/collection/meal_plan_repository.dart';
+import 'package:meal_planner/features/settings/settings_notifier.dart';
 import 'package:provider/provider.dart';
 
+import '../settings/fake_settings.dart';
 import 'gated_meal_plan_repository.dart';
 
 MealPlan plan(String id, String recipe) => MealPlan(
@@ -23,7 +25,13 @@ MealPlan plan(String id, String recipe) => MealPlan(
 );
 
 /// A tall window, so the form's Save button is on screen after a push.
-Future<void> pumpScreen(WidgetTester tester, MealPlanRepository repo) async {
+/// [settings] is what SharedPreferences holds, e.g. `{'default_filter': 'done'}`.
+Future<void> pumpScreen(
+  WidgetTester tester,
+  MealPlanRepository repo, {
+  Map<String, Object> settings = const {},
+}) async {
+  final settingsNotifier = await fakeSettings(settings);
   tester.view.physicalSize = const Size(800, 1400);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -31,6 +39,9 @@ Future<void> pumpScreen(WidgetTester tester, MealPlanRepository repo) async {
     MaterialApp(
       home: MultiProvider(
         providers: [
+          ChangeNotifierProvider<SettingsNotifier>.value(
+            value: settingsNotifier,
+          ),
           Provider<MealPlanRepository>.value(value: repo),
           ChangeNotifierProvider(create: (_) => CollectionNotifier(repo)),
         ],
@@ -208,6 +219,89 @@ void main() {
 
       expect(find.byType(MealPlanFormScreen), findsNothing);
       expect(repo.callCount, 1, reason: 'a null result must not reload');
+    });
+  });
+
+  group('default filter from Settings', () {
+    MealPlan withStatus(
+      String id,
+      String recipe, {
+      bool done = false,
+      int? year,
+    }) => plan(
+      id,
+      recipe,
+    ).copyWith(done: done, day: DateTime(year ?? 2099, 1, 1));
+
+    final plans = [
+      withStatus('a', 'Planned soup'),
+      withStatus('b', 'Done pasta', done: true),
+      withStatus('c', 'Overdue curry', year: 2000),
+    ];
+
+    testWidgets("filter='done' shows only the done plans", (tester) async {
+      await pumpScreen(
+        tester,
+        FakeMealPlanRepository(plans: plans),
+        settings: {'default_filter': 'done'},
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MealPlanCard), findsOneWidget);
+      expect(find.text('Done pasta'), findsOneWidget);
+      expect(find.text('Planned soup'), findsNothing);
+      expect(find.text('Overdue curry'), findsNothing);
+    });
+
+    testWidgets("filter='overdue' shows only the overdue plans", (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        FakeMealPlanRepository(plans: plans),
+        settings: {'default_filter': 'overdue'},
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MealPlanCard), findsOneWidget);
+      expect(find.text('Overdue curry'), findsOneWidget);
+    });
+
+    testWidgets('no filter shows every plan', (tester) async {
+      await pumpScreen(tester, FakeMealPlanRepository(plans: plans));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MealPlanCard), findsNWidgets(3));
+    });
+
+    testWidgets('nothing matches: a message, not a blank list', (tester) async {
+      await pumpScreen(
+        tester,
+        FakeMealPlanRepository(plans: [withStatus('a', 'Planned soup')]),
+        settings: {'default_filter': 'done'},
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MealPlanCard), findsNothing);
+      expect(
+        find.textContaining('Нет планов для выбранного фильтра'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a filter change in Settings updates the list at once', (
+      tester,
+    ) async {
+      await pumpScreen(tester, FakeMealPlanRepository(plans: plans));
+      await tester.pumpAndSettle();
+      expect(find.byType(MealPlanCard), findsNWidgets(3));
+
+      final context = tester.element(find.byType(CollectionListScreen));
+      context.read<SettingsNotifier>().setDefaultFilter('planned');
+      await tester.pump();
+
+      expect(find.byType(MealPlanCard), findsOneWidget);
+      expect(find.text('Planned soup'), findsOneWidget);
     });
   });
 }
