@@ -70,5 +70,7 @@
 	<string>Чтобы выбрать фото профиля</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Чтобы сделать фото профиля</string>
+	<key>UIStatusBarHidden</key>
+	<false/>
 </dict>
 </plist>
