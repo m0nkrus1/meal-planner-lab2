@@ -1,9 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- R42: the catalogue and the collection come from the network. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Profile photo (R31): Android 13+ and Android 12 or lower. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <application
-        android:label="meal_planner"
+        android:label="Meal Planner"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
