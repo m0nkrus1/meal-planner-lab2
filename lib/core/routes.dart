@@ -2,3 +2,4 @@
 const mealDetailRoute = '/meal';
 const mealPlanFormRoute = '/meal-plan/form';
 const settingsRoute = '/settings';
+const aboutRoute = '/about';

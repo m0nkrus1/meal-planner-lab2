@@ -3,16 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:meal_planner/core/api/secure_store.dart';
 import 'package:meal_planner/core/dependencies.dart';
+import 'package:meal_planner/core/env.dart';
 import 'package:meal_planner/core/storage/secure_storage.dart';
 import 'package:meal_planner/features/auth/auth_gate.dart';
 import 'package:meal_planner/features/auth/auth_notifier.dart';
 import 'package:meal_planner/features/settings/settings_notifier.dart';
 import 'package:provider/provider.dart';
-
-const _mealDbHost = 'www.themealdb.com';
-
-// TODO(step 7): move the hosts into lib/core/env.dart (R41).
-const _mockApiHost = '6b16806e4dc1db2e1e177ff2.mockapi.io';
 
 /// Composition root: the one place that wires the app together (R19).
 /// The same [SecureStorage] goes to ApiClient (it adds the Bearer header, R9)
@@ -24,9 +20,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final settings = await SettingsNotifier.create();
   final storage = SecureStorage();
+  final env = Env.fromEnvironment(); // R41: the hosts come from the build
   final deps = buildDependencies(
-    mealDbHost: _mealDbHost,
-    apiHost: _mockApiHost,
+    mealDbHost: env.mealDbHost,
+    apiHost: env.mockApiHost,
     storage: storage,
   );
   runApp(MealPlannerApp(deps: deps, storage: storage, settings: settings));

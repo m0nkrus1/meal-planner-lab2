@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_planner/core/api/secure_store.dart';
 import 'package:meal_planner/core/app_shell.dart';
+import 'package:meal_planner/core/routes.dart';
+import 'package:meal_planner/features/about/about_screen.dart';
 import 'package:meal_planner/features/auth/auth_notifier.dart';
 import 'package:meal_planner/features/auth/auth_state.dart';
 import 'package:meal_planner/features/catalogue/catalogue_list_screen.dart';
 import 'package:meal_planner/features/collection/collection_list_screen.dart';
 import 'package:meal_planner/features/settings/settings_notifier.dart';
 import 'package:meal_planner/features/settings/settings_screen.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../features/settings/fake_settings.dart';
@@ -193,6 +196,35 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(SettingsScreen), findsNothing);
+      expect(appBarTitle('Каталог'), findsOneWidget);
+    });
+  });
+  group('about (R28, R41)', () {
+    testWidgets('the О приложении button opens AboutScreen; back returns', (
+      tester,
+    ) async {
+      PackageInfo.setMockInitialValues(
+        appName: 'Meal Planner',
+        packageName: 'com.rauan.meal_planner',
+        version: '1.0.1',
+        buildNumber: '2',
+        buildSignature: '',
+      );
+      await pumpShell(tester);
+
+      await tester.tap(find.byTooltip('О приложении'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AboutScreen), findsOneWidget);
+      expect(appBarTitle('О приложении'), findsOneWidget);
+      expect(find.text('1.0.1+2'), findsOneWidget);
+      final route = ModalRoute.of(tester.element(find.byType(AboutScreen)));
+      expect(route?.settings.name, aboutRoute);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AboutScreen), findsNothing);
       expect(appBarTitle('Каталог'), findsOneWidget);
     });
   });
