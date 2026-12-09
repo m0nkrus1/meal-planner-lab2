@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [1.0.1+2] - 2026-12-09
+
+### Added
+- Profile photo (image_picker + permission_handler)
+- Offline catalogue cache (documents directory, isStale banner)
+- Settings (shared_preferences, dark theme, default filter)
+- Auth gate (fake sign-in, secure token storage)
+- About screen (Env, version, hosts)
+- Adaptive icon, Android 12 splash
+
+### Fixed
+- Form save no longer hangs on non-ApiException
+- MockAPI schema: id field, correct types (notes string, rating number)
+
+## [1.0.0+1] - 2026-12-09
+
+### Added
+- First release: catalogue, detail, collection CRUD, form, auth, settings, cache, profile photo
