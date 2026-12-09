@@ -47,8 +47,9 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# Signing & build
+# Signing & build (R40)
 *.jks
+*.keystore
 key.properties
 build/
 .flutter-plugins
