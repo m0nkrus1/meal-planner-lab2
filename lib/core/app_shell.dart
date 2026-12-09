@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
 import 'package:meal_planner/core/dependencies.dart';
 import 'package:meal_planner/core/routes.dart';
+import 'package:meal_planner/features/about/about_screen.dart';
 import 'package:meal_planner/features/auth/auth_notifier.dart';
 import 'package:meal_planner/features/catalogue/catalogue_list_screen.dart';
 import 'package:meal_planner/features/catalogue/catalogue_notifier.dart';
@@ -71,6 +72,18 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// R28: a pushed route, like settings. AboutScreen needs no provider.
+  void _openAbout() {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: aboutRoute),
+          builder: (_) => const AboutScreen(),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final deps = widget.deps;
@@ -108,6 +121,11 @@ class _AppShellState extends State<AppShell> {
                 icon: const Icon(Icons.settings_outlined),
                 onPressed: () => _openSettings(context),
               ),
+            ),
+            IconButton(
+              tooltip: 'О приложении',
+              icon: const Icon(Icons.info_outline),
+              onPressed: _openAbout,
             ),
             IconButton(
               tooltip: 'Выйти',
