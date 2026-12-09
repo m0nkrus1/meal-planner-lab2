@@ -310,5 +310,39 @@ void main() {
       expect(results.single?.id, 'fake-1');
       expect(repo.callCount, 2);
     });
+
+    testWidgets(
+      'a non-API error (update of a plan without an id) shows a SnackBar, '
+      're-enables Save and keeps the form',
+      (tester) async {
+        final noId = MealPlan(
+          id: null, // e.g. a server response without "id"
+          recipeId: existing.recipeId,
+          recipe: existing.recipe,
+          day: existing.day,
+          servings: existing.servings,
+          done: existing.done,
+        );
+        final repo = FakeMealPlanRepository(plans: [existing]);
+        await openForm(tester, repo, initial: noId);
+
+        await tester.enterText(recipeField(), 'Pasta');
+        await tester.tap(find.text('Сохранить'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 750));
+
+        expect(
+          find.textContaining('Не удалось сохранить план'),
+          findsOneWidget,
+        );
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(
+          tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+          isNotNull,
+        );
+        expect(find.byType(MealPlanFormScreen), findsOneWidget);
+        expect(results, isEmpty);
+      },
+    );
   });
 }
