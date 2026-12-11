@@ -166,4 +166,62 @@ void main() {
       expect(p.copyWith(done: true).rating, 4.5);
     });
   });
+
+  group('dayOfWeek (optional)', () {
+    test('missing or null in JSON stays null: old records still parse', () {
+      expect(MealPlan.fromJson(validJson()).dayOfWeek, isNull);
+      expect(
+        MealPlan.fromJson(validJson()..['dayOfWeek'] = null).dayOfWeek,
+        isNull,
+      );
+    });
+
+    test('is read from JSON, an int or a num', () {
+      expect(MealPlan.fromJson(validJson()..['dayOfWeek'] = 3).dayOfWeek, 3);
+      expect(MealPlan.fromJson(validJson()..['dayOfWeek'] = 5.0).dayOfWeek, 5);
+    });
+
+    test('outside 1..7 is a broken record (FormatException)', () {
+      expect(
+        () => MealPlan.fromJson(validJson()..['dayOfWeek'] = 8),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => MealPlan.fromJson(validJson()..['dayOfWeek'] = 0),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('toJson leaves it out when null, writes it when set', () {
+      expect(plan().toJson().containsKey('dayOfWeek'), isFalse);
+      expect(
+        plan().copyWith(dayOfWeek: () => DateTime.friday).toJson()['dayOfWeek'],
+        DateTime.friday,
+      );
+    });
+
+    test('round-trips, and takes part in ==', () {
+      final withDay = plan().copyWith(dayOfWeek: () => DateTime.monday);
+
+      expect(MealPlan.fromJson(withDay.toJson()), withDay);
+      expect(withDay == plan(), isFalse);
+      expect(withDay.hashCode == plan().hashCode, isFalse);
+    });
+
+    test('copyWith keeps it, and can clear it', () {
+      final withDay = plan().copyWith(dayOfWeek: () => DateTime.monday);
+
+      expect(withDay.copyWith(servings: 4).dayOfWeek, DateTime.monday);
+      expect(withDay.copyWith(dayOfWeek: () => null).dayOfWeek, isNull);
+    });
+
+    test('weekday is the picked day, else the date\'s weekday', () {
+      // 2026-12-05 is a Saturday.
+      expect(plan().weekday, DateTime.saturday);
+      expect(
+        plan().copyWith(dayOfWeek: () => DateTime.tuesday).weekday,
+        DateTime.tuesday,
+      );
+    });
+  });
 }

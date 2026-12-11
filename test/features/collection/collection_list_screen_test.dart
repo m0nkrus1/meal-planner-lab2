@@ -304,4 +304,105 @@ void main() {
       expect(find.text('Planned soup'), findsOneWidget);
     });
   });
+
+  group('weekday chips', () {
+    MealPlan on(String id, String recipe, int weekday) =>
+        plan(id, recipe).copyWith(dayOfWeek: () => weekday);
+
+    final week = [
+      on('a', 'Monday soup', DateTime.monday),
+      on('b', 'Friday pasta', DateTime.friday),
+      on('c', 'Another monday', DateTime.monday),
+    ];
+
+    testWidgets('«Все» is selected first and shows every plan', (tester) async {
+      await pumpScreen(tester, FakeMealPlanRepository(plans: week));
+      await tester.pumpAndSettle();
+
+      final all = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, 'Все'),
+      );
+      expect(all.selected, isTrue);
+      expect(find.byType(ChoiceChip), findsNWidgets(8));
+      expect(find.byType(MealPlanCard), findsNWidgets(3));
+    });
+
+    testWidgets('a day shows only its plans; «Все» brings all back', (
+      tester,
+    ) async {
+      await pumpScreen(tester, FakeMealPlanRepository(plans: week));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Пн'));
+      await tester.pump();
+      expect(find.byType(MealPlanCard), findsNWidgets(2));
+      expect(find.text('Friday pasta'), findsNothing);
+
+      await tester.tap(find.text('Пт'));
+      await tester.pump();
+      expect(find.byType(MealPlanCard), findsOneWidget);
+      expect(find.text('Friday pasta'), findsOneWidget);
+
+      await tester.tap(find.text('Все'));
+      await tester.pump();
+      expect(find.byType(MealPlanCard), findsNWidgets(3));
+    });
+
+    testWidgets('a plan without dayOfWeek is filed under its date', (
+      tester,
+    ) async {
+      // 2099-01-01 is a Thursday.
+      await pumpScreen(
+        tester,
+        FakeMealPlanRepository(plans: [plan('a', 'Dated soup')]),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Чт'));
+      await tester.pump();
+
+      expect(find.text('Dated soup'), findsOneWidget);
+    });
+
+    testWidgets('an empty day: a message with a way back, chips stay', (
+      tester,
+    ) async {
+      await pumpScreen(tester, FakeMealPlanRepository(plans: week));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Ср'));
+      await tester.pump();
+
+      expect(find.byType(MealPlanCard), findsNothing);
+      expect(find.text('Нет планов на этот день (Ср)'), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNWidgets(8));
+
+      await tester.tap(find.text('Показать все'));
+      await tester.pump();
+      expect(find.byType(MealPlanCard), findsNWidgets(3));
+    });
+
+    testWidgets('works on top of the Settings status filter', (tester) async {
+      await pumpScreen(
+        tester,
+        FakeMealPlanRepository(
+          plans: [
+            ...week,
+            on('d', 'Done monday', DateTime.monday).copyWith(done: true),
+          ],
+        ),
+        settings: {'default_filter': 'done'},
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MealPlanCard), findsOneWidget);
+
+      await tester.tap(find.text('Пт'));
+      await tester.pump();
+      expect(find.byType(MealPlanCard), findsNothing);
+
+      await tester.tap(find.text('Пн'));
+      await tester.pump();
+      expect(find.text('Done monday'), findsOneWidget);
+    });
+  });
 }

@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:meal_planner/features/catalogue/ingredient.dart';
 import 'package:meal_planner/features/catalogue/meal.dart';
+import 'package:meal_planner/features/catalogue/meal_display_name.dart';
 import 'package:url_launcher/url_launcher.dart' as launcher;
 
 /// How the screen opens a link. Production uses url_launcher's launchUrl;
@@ -14,21 +16,57 @@ typedef UrlLauncher = Future<bool> Function(
 
 /// Everything about one meal: image, text, the nested ingredients (R13) and
 /// links that open outside the app (R27).
+///
+/// The ingredient checkboxes mean "I already have this": the shopping list
+/// that goes to the clipboard is everything still unchecked. The ticks live
+/// in this State only; they are a note for this visit, not data.
 class MealDetailScreen extends StatefulWidget {
   const MealDetailScreen({
     required this.meal,
     this.launchUrl = launcher.launchUrl,
+    this.onAddToPlan,
     super.key,
   });
 
   final Meal meal;
   final UrlLauncher launchUrl;
 
+  /// Shows the "Добавить в план" button. The caller owns the flow (it is
+  /// below the collection providers; this pushed route is not).
+  final VoidCallback? onAddToPlan;
+
   @override
   State<MealDetailScreen> createState() => _MealDetailScreenState();
 }
 
 class _MealDetailScreenState extends State<MealDetailScreen> {
+  /// Indexes into meal.ingredients the user already has.
+  final _have = <int>{};
+
+  void _toggle(int index, bool? checked) =>
+      setState(() => checked ?? false ? _have.add(index) : _have.remove(index));
+
+  /// Copies the unchecked ingredients, one per line, under the meal name.
+  Future<void> _copyShoppingList() async {
+    final meal = widget.meal;
+    final lines = [
+      for (final (i, ingredient) in meal.ingredients.indexed)
+        if (!_have.contains(i))
+          ingredient.measure == null
+              ? '• ${ingredient.name}'
+              : '• ${ingredient.name} — ${ingredient.measure}',
+    ];
+    if (lines.isEmpty) {
+      _showMessage('Всё уже есть, список пуст');
+      return;
+    }
+    await Clipboard.setData(
+      ClipboardData(text: [meal.displayName, ...lines].join('\n')),
+    );
+    if (!mounted) return;
+    _showMessage('Список покупок скопирован (${lines.length})');
+  }
+
   /// R27: the bool from launchUrl is checked. false, or a link that does not
   /// even parse, tells the user instead of failing silently.
   Future<void> _open(String url) async {
@@ -52,7 +90,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     final meal = widget.meal;
     return Scaffold(
       // The Navigator adds the back button itself (R28).
-      appBar: AppBar(title: Text(meal.name)),
+      appBar: AppBar(title: Text(meal.displayName)),
       body: SingleChildScrollView(
         child: Center(
           child: ConstrainedBox(
@@ -67,6 +105,14 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ..._buildHeader(context, meal),
+                      if (widget.onAddToPlan case final onAdd?) ...[
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: onAdd,
+                          icon: const Icon(Icons.playlist_add),
+                          label: const Text('Добавить в план'),
+                        ),
+                      ],
                       ..._buildIngredients(context, meal.ingredients),
                       const SizedBox(height: 24),
                       _buildActions(meal),
@@ -104,7 +150,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     final textTheme = Theme.of(context).textTheme;
     final subtitle = [meal.category, meal.area].whereType<String>().join(' · ');
     return [
-      Text(meal.name, style: textTheme.headlineSmall),
+      Text(meal.displayName, style: textTheme.headlineSmall),
       if (subtitle.isNotEmpty) ...[
         const SizedBox(height: 4),
         Text(subtitle, style: textTheme.bodySmall),
@@ -122,20 +168,38 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     List<Ingredient> ingredients,
   ) {
     if (ingredients.isEmpty) return const [];
+    final textTheme = Theme.of(context).textTheme;
     return [
       const SizedBox(height: 24),
-      Text('Ингредиенты', style: Theme.of(context).textTheme.titleMedium),
-      for (final ingredient in ingredients) _buildIngredient(ingredient),
+      Text('Ингредиенты', style: textTheme.titleMedium),
+      Text('Отметьте то, что уже есть', style: textTheme.bodySmall),
+      for (final (i, ingredient) in ingredients.indexed)
+        _buildIngredient(i, ingredient),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: () => unawaited(_copyShoppingList()),
+        icon: const Icon(Icons.copy_all_outlined),
+        label: const Text('Скопировать список покупок'),
+      ),
     ];
   }
 
-  Widget _buildIngredient(Ingredient ingredient) {
+  Widget _buildIngredient(int index, Ingredient ingredient) {
     final measure = ingredient.measure;
-    return ListTile(
+    final have = _have.contains(index);
+    return CheckboxListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
-      title: Text(ingredient.name),
-      trailing: measure == null ? null : Text(measure),
+      controlAffinity: ListTileControlAffinity.leading,
+      value: have,
+      onChanged: (checked) => _toggle(index, checked),
+      title: Text(
+        ingredient.name,
+        style: have
+            ? const TextStyle(decoration: TextDecoration.lineThrough)
+            : null,
+      ),
+      secondary: measure == null ? null : Text(measure),
     );
   }
 
@@ -158,10 +222,6 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
             icon: const Icon(Icons.open_in_new),
             label: const Text('Источник'),
           ),
-        FilledButton(
-          onPressed: () => _showMessage('Скоро: добавление в коллекцию'),
-          child: const Text('Добавить в коллекцию'),
-        ),
       ],
     );
   }
