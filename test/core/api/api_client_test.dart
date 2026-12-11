@@ -15,12 +15,14 @@ ApiClient buildClient(
   FakeSecureStore? store,
   Duration? timeout,
   String basePath = '',
+  void Function()? onUnauthorized,
 }) => ApiClient(
   MockClient(handler),
   host: 'api.test',
   basePath: basePath,
   storage: store,
   timeout: timeout ?? ApiClient.defaultTimeout,
+  onUnauthorized: onUnauthorized,
 );
 
 http.Response jsonResponse(Object body, [int status = 200]) => http.Response(
@@ -165,6 +167,32 @@ void main() {
         client.get('/plans'),
         throwsA(isA<UnauthorizedException>()),
       );
+    });
+
+    test('401 calls onUnauthorized, then throws (F3)', () async {
+      var calls = 0;
+      final client = buildClient(
+        (_) async => http.Response('', 401),
+        onUnauthorized: () => calls++,
+      );
+
+      await expectLater(
+        client.get('/plans'),
+        throwsA(isA<UnauthorizedException>()),
+      );
+      expect(calls, 1);
+    });
+
+    test('other errors do not call onUnauthorized', () async {
+      var calls = 0;
+      for (final status in [403, 404, 500]) {
+        final client = buildClient(
+          (_) async => http.Response('', status),
+          onUnauthorized: () => calls++,
+        );
+        await expectLater(client.get('/plans'), throwsA(isA<ApiException>()));
+      }
+      expect(calls, 0);
     });
 
     test('404 becomes NotFoundException', () async {

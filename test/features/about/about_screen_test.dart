@@ -49,6 +49,21 @@ void main() {
       expect(find.text(Env.prod.mockApiHost), findsOneWidget);
     });
 
+    testWidgets('without fakes the data source is the network', (tester) async {
+      await pumpAbout(tester, env: testEnv);
+
+      expect(find.text('сеть'), findsOneWidget);
+    });
+
+    testWidgets('with USE_FAKES it says the data is fake (F11)', (
+      tester,
+    ) async {
+      await pumpAbout(tester, env: testEnv.withFakes(true));
+
+      expect(find.text('фейки (USE_FAKES, без сети)'), findsOneWidget);
+      expect(find.text('test'), findsOneWidget); // env name is kept
+    });
+
     testWidgets('Лицензии opens the licence page', (tester) async {
       await pumpAbout(tester, env: testEnv);
 

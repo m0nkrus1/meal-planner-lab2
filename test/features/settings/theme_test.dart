@@ -5,13 +5,14 @@ import 'package:meal_planner/main.dart';
 
 import '../../core/api/fake_secure_store.dart';
 import '../../core/fake_dependencies.dart';
+import '../auth/loaded_auth.dart';
 import 'fake_settings.dart';
 
 Future<void> pumpApp(WidgetTester tester, SettingsNotifier settings) {
   return tester.pumpWidget(
     MealPlannerApp(
       deps: fakeDependencies(),
-      storage: FakeSecureStore('fake-jwt-alice'),
+      auth: loadedAuth(FakeSecureStore('fake-jwt-alice')),
       settings: settings,
     ),
   );

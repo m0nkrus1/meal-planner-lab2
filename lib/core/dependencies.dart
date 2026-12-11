@@ -1,9 +1,8 @@
 import 'package:meal_planner/core/api/api_client.dart';
 import 'package:meal_planner/core/api/secure_store.dart';
+import 'package:meal_planner/features/auth/auth_notifier.dart';
 import 'package:meal_planner/features/catalogue/catalogue_cache.dart';
 import 'package:meal_planner/features/catalogue/catalogue_repository.dart';
-import 'package:meal_planner/features/catalogue/http_catalogue_repository.dart';
-import 'package:meal_planner/features/collection/http_meal_plan_repository.dart';
 import 'package:meal_planner/features/collection/meal_plan_repository.dart';
 
 /// Builds an [ApiClient]. Production uses [ApiClient.live]; tests pass a
@@ -12,9 +11,11 @@ typedef ApiClientFactory = ApiClient Function({
   required String host,
   required String basePath,
   SecureStore? storage,
+  void Function()? onUnauthorized,
 });
 
-/// Everything the app wires up once, at start.
+/// Everything the app wires up once, at start. Built only by
+/// `buildDependencies` in lib/main.dart, the composition root (R19).
 class Dependencies {
   const Dependencies({
     required this.catalogueApi,
@@ -22,6 +23,7 @@ class Dependencies {
     required this.catalogueRepository,
     required this.catalogueCache,
     required this.collectionRepository,
+    this.authNotifier,
   });
 
   /// TheMealDB. Built WITHOUT a SecureStore: it cannot send our token.
@@ -37,35 +39,8 @@ class Dependencies {
 
   /// The user's collection, over [collectionApi].
   final MealPlanRepository collectionRepository;
-}
 
-const _mealDbBasePath = '/api/json/v1/1';
-
-/// The R9 guarantee lives here and is proved by test/core/dependencies_test:
-/// the token leak is prevented at construction, not by convention.
-Dependencies buildDependencies({
-  required String mealDbHost,
-  required String apiHost,
-  SecureStore? storage,
-  String collectionBasePath = '',
-  CatalogueCache? catalogueCache,
-  ApiClientFactory createApiClient = ApiClient.live,
-}) {
-  final catalogueApi = createApiClient(
-    host: mealDbHost,
-    basePath: _mealDbBasePath,
-  );
-  final collectionApi = createApiClient(
-    host: apiHost,
-    basePath: collectionBasePath,
-    storage: storage,
-  );
-  return Dependencies(
-    catalogueApi: catalogueApi,
-    collectionApi: collectionApi,
-    catalogueRepository: HttpCatalogueRepository(catalogueApi),
-    // The default finds the documents directory on first use (R32).
-    catalogueCache: catalogueCache ?? CatalogueCache(),
-    collectionRepository: HttpMealPlanRepository(collectionApi),
-  );
+  /// The notifier the collection client signs out on a 401 (F3). Nullable
+  /// for now: tests that build their own Dependencies leave it out.
+  final AuthNotifier? authNotifier;
 }

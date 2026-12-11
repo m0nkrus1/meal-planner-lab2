@@ -4,6 +4,10 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [1.0.1+2] - 2026-12-09
 
+### Released
+- 2026-12-09: git tag `v1.0.1`, GitHub Release with the signed split-per-abi APKs
+  (armeabi-v7a, arm64-v8a, x86_64) and `symbols-1.0.1+2.zip`
+
 ### Added
 - Profile photo (image_picker + permission_handler)
 - Offline catalogue cache (documents directory, isStale banner)

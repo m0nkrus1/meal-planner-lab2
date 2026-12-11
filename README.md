@@ -8,9 +8,15 @@ Version **1.0.1+2** · applicationId `com.rauan.meal_planner` · solo, see [TEAM
 
 Release build 1.0.1+2 on an Android emulator.
 
-| Catalogue | Collection |
-|---|---|
-| ![](docs/screenshots/catalogue.png) | ![](docs/screenshots/collection.png) |
+| Catalogue | Collection | Detail | About (release) |
+|---|---|---|---|
+| ![](docs/screenshots/catalogue.png) | ![](docs/screenshots/collection.png) | [to be added](docs/screenshots/detail.md) | [to be added](docs/screenshot_about_release.md) |
+
+Video of the main flow (2 min): see [docs/video_link.txt](docs/video_link.txt).
+
+## Decisions
+
+One line per decision, with owner and rejected alternative: [docs/decisions.md](docs/decisions.md).
 
 ## Run
 
@@ -18,7 +24,8 @@ Release build 1.0.1+2 on an Android emulator.
 flutter pub get
 flutter run                          # prod env (default): real TheMealDB + MockAPI
 flutter run --dart-define=ENV=dev    # dev env (same hosts today, see lib/core/env.dart)
-flutter test                         # 357 tests, fakes only, no network
+flutter run --dart-define=USE_FAKES=true   # offline: fake repositories + seed data, no network (F11)
+flutter test                         # 365 tests, fakes only, no network
 ```
 
 The environment is read in one place, `lib/core/env.dart` (R41); the About
@@ -43,13 +50,15 @@ flutter build apk --release --split-per-abi --obfuscate \
 
 ```
 lib/
-  main.dart            composition root: Env → buildDependencies → providers (R19)
+  main.dart            composition root: Env → buildDependencies (catalogue client has no token, R9;
+                       USE_FAKES → fake repositories, F11) → providers (R19)
+  fake_seed.dart       seed data for USE_FAKES
   core/
     api/               ApiClient (the only package:http user, R10), exceptions, timeout
     storage/           secure token storage
     ui/                shared ErrorView / loading / empty states
     env.dart           build environment (R41)
-    dependencies.dart  buildDependencies: catalogue client has no token (R9)
+    dependencies.dart  Dependencies class + ApiClientFactory (built in main.dart)
   features/
     auth/ catalogue/ collection/ settings/ profile/ about/
 ```
@@ -63,6 +72,7 @@ Check the layering: `./tool/check_layers.sh` prints nothing when only
 |---|---|
 | [CHANGELOG.md](CHANGELOG.md) | versions and changes |
 | [TEAM.md](TEAM.md) | owners, workflow, decisions with owner, contributions |
+| [docs/decisions.md](docs/decisions.md) | decisions: owner, rejected alternative (F14) |
 | [docs/packages.md](docs/packages.md) | every package: publisher, version, platforms, points, verdict (R33) |
 | [docs/trace.md](docs/trace.md) | planted crash: trace, first own frame, path (R38) |
 | [docs/keystore.txt](docs/keystore.txt) | release certificate (`keytool -list -v`) |
