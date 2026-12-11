@@ -8,13 +8,28 @@ import 'package:meal_planner/features/catalogue/catalogue_state.dart';
 import 'package:meal_planner/features/catalogue/meal.dart';
 import 'package:meal_planner/features/catalogue/meal_card.dart';
 import 'package:meal_planner/features/catalogue/meal_detail_screen.dart';
+import 'package:meal_planner/features/catalogue/meal_display_name.dart';
+import 'package:meal_planner/features/collection/add_to_plan.dart';
 import 'package:provider/provider.dart';
 
 /// The catalogue: search box, then loading / error / empty / data (R21).
 /// The [CatalogueNotifier] is provided from above (AppShell); this screen only
 /// finds it: `watch` in build, `read` in callbacks (R18).
+///
+/// The category chips filter the loaded result on the device: the search
+/// request and the notifier stay as they were, and the cache (R30) still
+/// holds the whole result.
 class CatalogueListScreen extends StatefulWidget {
   const CatalogueListScreen({super.key});
+
+  /// TheMealDB category names, as Meal.category carries them.
+  static const categories = [
+    'Chicken',
+    'Beef',
+    'Dessert',
+    'Vegetarian',
+    'Side',
+  ];
 
   @override
   State<CatalogueListScreen> createState() => _CatalogueListScreenState();
@@ -32,6 +47,11 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
   final _controller = TextEditingController();
   Timer? _debounce;
   String _query = _initialQuery;
+
+  /// One of [categories], or null for «Все».
+  String? _category;
+
+  bool get _hasFilter => _controller.text.isNotEmpty || _category != null;
 
   @override
   void initState() {
@@ -56,6 +76,7 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
 
   /// R22: typing waits for a pause, so a burst of letters is one request.
   void _onQueryChanged(String value) {
+    setState(() {}); // shows or hides the clear button
     _debounce?.cancel();
     _debounce = Timer(_debounceDelay, () => _runSearch(value));
   }
@@ -68,25 +89,42 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
 
   void _retry() => unawaited(context.read<CatalogueNotifier>().search(_query));
 
+  /// Resets the text and the category. A new request only if the last one
+  /// was not already the initial query.
   void _clearSearch() {
     _debounce?.cancel();
+    final searched = _query != _initialQuery || _controller.text.isNotEmpty;
     _controller.clear();
-    _runSearch(_initialQuery);
+    setState(() => _category = null);
+    if (searched) _runSearch(_initialQuery);
   }
+
+  void _selectCategory(String? category) =>
+      setState(() => _category = category);
+
+  /// Uses this screen's context: it is below AppShell's providers, the
+  /// detail route is not.
+  void _addToPlan(Meal meal) => unawaited(
+    addMealToPlan(context, recipeId: meal.id, recipe: meal.displayName),
+  );
 
   void _openDetail(Meal meal) {
     unawaited(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: mealDetailRoute),
-          builder: (context) => MealDetailScreen(meal: meal),
+          builder: (_) =>
+              MealDetailScreen(meal: meal, onAddToPlan: () => _addToPlan(meal)),
         ),
       ),
     );
   }
 
-  Widget _buildCard(Meal meal) =>
-      MealCard(meal, onTap: () => _openDetail(meal));
+  Widget _buildCard(Meal meal) => MealCard(
+    meal,
+    onTap: () => _openDetail(meal),
+    onAddToPlan: () => _addToPlan(meal),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -96,6 +134,7 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
       body: Column(
         children: [
           _buildSearchField(context),
+          _buildCategoryChips(),
           Expanded(child: _buildBody(state)),
         ],
       ),
@@ -111,16 +150,43 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
         onChanged: _onQueryChanged,
         onSubmitted: _onSubmitted,
         onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        decoration: const InputDecoration(
+        // Border, radius and fill come from the theme (main.dart).
+        decoration: InputDecoration(
           hintText: 'Поиск блюда',
-          prefixIcon: Icon(Icons.search),
-          filled: true,
+          prefixIcon: const Icon(Icons.search),
           isDense: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(24)),
-            borderSide: BorderSide.none,
-          ),
+          suffixIcon: _hasFilter
+              ? IconButton(
+                  tooltip: 'Сбросить поиск и фильтр',
+                  icon: const Icon(Icons.close),
+                  onPressed: _clearSearch,
+                )
+              : null,
         ),
+      ),
+    );
+  }
+
+  /// A Row in a horizontal scroll view, not a ListView: the result list stays
+  /// the screen's only ListView.
+  Widget _buildCategoryChips() {
+    Widget chip(String label, String? category) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: _category == category,
+        onSelected: (_) => _selectCategory(category),
+      ),
+    );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        children: [
+          chip('Все', null),
+          for (final category in CatalogueListScreen.categories)
+            chip(category, category),
+        ],
       ),
     );
   }
@@ -133,8 +199,25 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
       actionLabel: 'Очистить',
       onAction: _clearSearch,
     ),
-    CatalogueData(:final items, :final isStale) => _buildData(items, isStale),
+    CatalogueData(:final items, :final isStale) => _buildFiltered(
+      items,
+      isStale,
+    ),
   };
+
+  Widget _buildFiltered(List<Meal> items, bool isStale) {
+    final category = _category;
+    if (category == null) return _buildData(items, isStale);
+    final visible = items.where((m) => m.category == category).toList();
+    if (visible.isEmpty) {
+      return EmptyView(
+        'Нет блюд в категории $category',
+        actionLabel: 'Все категории',
+        onAction: () => _selectCategory(null),
+      );
+    }
+    return _buildData(visible, isStale);
+  }
 
   Widget _buildData(List<Meal> items, bool isStale) {
     return Column(

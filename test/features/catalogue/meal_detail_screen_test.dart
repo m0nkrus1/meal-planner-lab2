@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_planner/features/catalogue/ingredient.dart';
 import 'package:meal_planner/features/catalogue/meal.dart';
@@ -36,13 +37,21 @@ Future<bool> fakeLaunch(
 }
 
 /// A tall window, so every button is on screen and can be tapped.
-Future<void> pumpDetail(WidgetTester tester, Meal meal) async {
+Future<void> pumpDetail(
+  WidgetTester tester,
+  Meal meal, {
+  VoidCallback? onAddToPlan,
+}) async {
   tester.view.physicalSize = const Size(800, 2000);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
-      home: MealDetailScreen(meal: meal, launchUrl: fakeLaunch),
+      home: MealDetailScreen(
+        meal: meal,
+        launchUrl: fakeLaunch,
+        onAddToPlan: onAddToPlan,
+      ),
     ),
   );
 }
@@ -175,12 +184,136 @@ void main() {
     });
   });
 
-  testWidgets('"Добавить в коллекцию" says it is coming soon', (tester) async {
-    await pumpDetail(tester, full);
+  group('add to plan', () {
+    testWidgets('without onAddToPlan there is no button', (tester) async {
+      await pumpDetail(tester, full);
 
-    await tester.tap(find.text('Добавить в коллекцию'));
-    await showSnackBar(tester);
+      expect(find.text('Добавить в план'), findsNothing);
+    });
 
-    expect(find.text('Скоро: добавление в коллекцию'), findsOneWidget);
+    testWidgets('the button calls onAddToPlan', (tester) async {
+      var calls = 0;
+      await pumpDetail(tester, full, onAddToPlan: () => calls++);
+
+      await tester.tap(find.text('Добавить в план'));
+
+      expect(calls, 1);
+    });
+  });
+
+  group('ingredient checkboxes', () {
+    testWidgets('one unchecked checkbox per ingredient', (tester) async {
+      await pumpDetail(tester, full);
+
+      final boxes = tester.widgetList<CheckboxListTile>(
+        find.byType(CheckboxListTile),
+      );
+      expect(boxes, hasLength(3));
+      expect(boxes.map((b) => b.value), everyElement(isFalse));
+    });
+
+    testWidgets('tapping a row ticks it and strikes it through, again '
+        'unticks it', (tester) async {
+      await pumpDetail(tester, full);
+
+      await tester.tap(find.text('water'));
+      await tester.pump();
+
+      CheckboxListTile row() => tester.widget<CheckboxListTile>(
+        find.widgetWithText(CheckboxListTile, 'water'),
+      );
+      expect(row().value, isTrue);
+      expect(
+        tester.widget<Text>(find.text('water')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+
+      await tester.tap(find.text('water'));
+      await tester.pump();
+      expect(row().value, isFalse);
+    });
+
+    testWidgets('no ingredients: no copy button', (tester) async {
+      await pumpDetail(tester, const Meal(id: '1', name: 'Soup'));
+
+      expect(find.byType(CheckboxListTile), findsNothing);
+      expect(find.text('Скопировать список покупок'), findsNothing);
+    });
+  });
+
+  group('shopping list', () {
+    /// Captures what goes to the clipboard instead of the platform.
+    List<String> mockClipboard(WidgetTester tester) {
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            final args = call.arguments as Map<Object?, Object?>;
+            copied.add(args['text']! as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      return copied;
+    }
+
+    testWidgets('copies every ingredient when nothing is ticked', (
+      tester,
+    ) async {
+      final copied = mockClipboard(tester);
+      await pumpDetail(tester, full);
+
+      await tester.tap(find.text('Скопировать список покупок'));
+      await showSnackBar(tester);
+
+      expect(
+        copied.single,
+        [
+          'Teriyaki Chicken',
+          '• soy sauce — 3/4 cup',
+          '• water — 1/2 cup',
+          '• salt',
+        ].join('\n'),
+      );
+      expect(find.text('Список покупок скопирован (3)'), findsOneWidget);
+    });
+
+    testWidgets('ticked ingredients are left out', (tester) async {
+      final copied = mockClipboard(tester);
+      await pumpDetail(tester, full);
+
+      await tester.tap(find.text('soy sauce'));
+      await tester.pump();
+      await tester.tap(find.text('Скопировать список покупок'));
+      await showSnackBar(tester);
+
+      expect(copied.single, isNot(contains('soy sauce')));
+      expect(copied.single, contains('• water — 1/2 cup'));
+      expect(find.text('Список покупок скопирован (2)'), findsOneWidget);
+    });
+
+    testWidgets('everything ticked: nothing copied, the user is told', (
+      tester,
+    ) async {
+      final copied = mockClipboard(tester);
+      await pumpDetail(tester, full);
+
+      for (final name in ['soy sauce', 'water', 'salt']) {
+        await tester.tap(find.text(name));
+        await tester.pump();
+      }
+      await tester.tap(find.text('Скопировать список покупок'));
+      await showSnackBar(tester);
+
+      expect(copied, isEmpty);
+      expect(find.text('Всё уже есть, список пуст'), findsOneWidget);
+    });
   });
 }

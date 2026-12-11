@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:meal_planner/features/catalogue/meal.dart';
+import 'package:meal_planner/features/catalogue/meal_display_name.dart';
 
 /// One meal in the catalogue list or grid: a square thumbnail and text.
 /// Fixed height, so the same card works in a ListView and in a GridView.
+///
+/// [onAddToPlan] adds the quick "В план" button; without it the card is the
+/// plain tappable card it always was.
 class MealCard extends StatelessWidget {
-  const MealCard(this.meal, {required this.onTap, super.key});
+  const MealCard(this.meal, {required this.onTap, this.onAddToPlan, super.key});
 
   final Meal meal;
 
   final VoidCallback onTap;
+  final VoidCallback? onAddToPlan;
 
   static const _thumbSize = 104.0;
 
@@ -19,6 +24,7 @@ class MealCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final onAdd = onAddToPlan;
     final subtitle = [meal.category, meal.area].whereType<String>().join(' · ');
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -38,7 +44,7 @@ class MealCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        meal.name,
+                        meal.displayName,
                         style: textTheme.titleMedium,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -49,6 +55,17 @@ class MealCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onAdd != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: IconButton(
+                    tooltip: 'В план',
+                    visualDensity: VisualDensity.compact,
+                    color: Theme.of(context).colorScheme.primary,
+                    icon: const Icon(Icons.add_circle_outline),
+                    onPressed: onAdd,
+                  ),
+                ),
             ],
           ),
         ),

@@ -9,6 +9,7 @@ import 'package:meal_planner/features/collection/meal_plan.dart';
 import 'package:meal_planner/features/collection/meal_plan_card.dart';
 import 'package:meal_planner/features/collection/meal_plan_form_screen.dart';
 import 'package:meal_planner/features/collection/meal_plan_repository.dart';
+import 'package:meal_planner/features/collection/weekday.dart';
 import 'package:meal_planner/features/settings/settings_notifier.dart';
 import 'package:provider/provider.dart';
 
@@ -20,7 +21,8 @@ import 'package:provider/provider.dart';
 ///
 /// The default filter from [SettingsNotifier] (a MealStatus name, or null for
 /// all) only hides cards here; the notifier still holds the whole list, so the
-/// tab badge keeps counting every plan.
+/// tab badge keeps counting every plan. The weekday chips work the same way:
+/// a view filter on top of it, kept in this State, never in the notifier.
 class CollectionListScreen extends StatefulWidget {
   const CollectionListScreen({super.key});
 
@@ -29,6 +31,8 @@ class CollectionListScreen extends StatefulWidget {
 }
 
 class _CollectionListScreenState extends State<CollectionListScreen> {
+  /// DateTime.monday .. DateTime.sunday, or null for «Все».
+  int? _weekday;
   @override
   void initState() {
     super.initState();
@@ -113,15 +117,56 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
   };
 
   Widget _buildFiltered(List<MealPlan> items, String? filter) {
-    final visible = filter == null
+    final byStatus = filter == null
         ? items
         : items.where((p) => p.status.name == filter).toList();
-    if (visible.isEmpty) {
+    if (byStatus.isEmpty) {
       return const EmptyView(
         'Нет планов для выбранного фильтра.\nИзмените его в настройках.',
       );
     }
-    return _buildList(visible);
+    final day = _weekday;
+    final visible = day == null
+        ? byStatus
+        : byStatus.where((p) => p.weekday == day).toList();
+    return Column(
+      children: [
+        _buildWeekdayChips(),
+        Expanded(
+          child: visible.isEmpty
+              ? EmptyView(
+                  'Нет планов на этот день (${weekdayShort[day]})',
+                  actionLabel: 'Показать все',
+                  onAction: () => setState(() => _weekday = null),
+                )
+              : _buildList(visible),
+        ),
+      ],
+    );
+  }
+
+  /// «Все», then Пн–Вс. A Row in a horizontal scroll view, not a ListView,
+  /// so the list below stays the screen's only ListView.
+  Widget _buildWeekdayChips() {
+    Widget chip(String label, int? day) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: _weekday == day,
+        onSelected: (_) => setState(() => _weekday = day),
+      ),
+    );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      child: Row(
+        children: [
+          chip('Все', null),
+          for (final MapEntry(key: day, value: label) in weekdayShort.entries)
+            chip(label, day),
+        ],
+      ),
+    );
   }
 
   Widget _buildList(List<MealPlan> items) {

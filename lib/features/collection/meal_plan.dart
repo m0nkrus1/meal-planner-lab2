@@ -12,7 +12,11 @@ class MealPlan {
     required this.done,
     this.notes,
     this.rating,
-  });
+    this.dayOfWeek,
+  }) : assert(
+         dayOfWeek == null || (dayOfWeek >= 1 && dayOfWeek <= 7),
+         'dayOfWeek is DateTime.monday (1) .. DateTime.sunday (7)',
+       );
 
   /// R14: no `!` anywhere. Numbers are read as `num` and converted, nullable
   /// JSON stays `T?`, the date is parsed. A failing cast throws TypeError
@@ -31,7 +35,19 @@ class MealPlan {
       notes: json['notes'] as String?,
       // JSON `4` decodes to an int; `as double` would throw. num is the fix.
       rating: (json['rating'] as num?)?.toDouble(),
+      dayOfWeek: _readDayOfWeek(json['dayOfWeek']),
     );
+  }
+
+  /// Older records have no dayOfWeek: they stay null. A number outside 1..7
+  /// is a broken record: FormatException, which the repository reports (R15).
+  static int? _readDayOfWeek(Object? raw) {
+    final value = (raw as num?)?.toInt();
+    if (value == null) return null;
+    if (value < DateTime.monday || value > DateTime.sunday) {
+      throw FormatException('dayOfWeek out of range: $value');
+    }
+    return value;
   }
 
   /// Null until the server has created it (POST returns the id).
@@ -47,6 +63,14 @@ class MealPlan {
   final bool done;
   final String? notes;
   final double? rating;
+
+  /// The day of the week the user picked when adding the meal
+  /// (DateTime.monday .. DateTime.sunday). Optional: plans made before it
+  /// existed, or through the date form, have none.
+  final int? dayOfWeek;
+
+  /// The weekday to group and filter by: the picked one, else the date's.
+  int get weekday => dayOfWeek ?? day.weekday;
 
   MealStatus get status => statusAt(DateTime.now());
 
@@ -69,6 +93,7 @@ class MealPlan {
     bool? done,
     String? Function()? notes,
     double? Function()? rating,
+    int? Function()? dayOfWeek,
   }) => MealPlan(
     id: id ?? this.id,
     recipeId: recipeId ?? this.recipeId,
@@ -78,6 +103,7 @@ class MealPlan {
     done: done ?? this.done,
     notes: notes != null ? notes() : this.notes,
     rating: rating != null ? rating() : this.rating,
+    dayOfWeek: dayOfWeek != null ? dayOfWeek() : this.dayOfWeek,
   );
 
   Map<String, dynamic> toJson() => {
@@ -89,6 +115,8 @@ class MealPlan {
     'done': done,
     'notes': notes,
     'rating': rating,
+    // Only when set, so records without it look exactly as before.
+    if (dayOfWeek != null) 'dayOfWeek': dayOfWeek,
   };
 
   static String _formatDay(DateTime d) {
@@ -109,9 +137,19 @@ class MealPlan {
           servings == other.servings &&
           done == other.done &&
           notes == other.notes &&
-          rating == other.rating;
+          rating == other.rating &&
+          dayOfWeek == other.dayOfWeek;
 
   @override
-  int get hashCode =>
-      Object.hash(id, recipeId, recipe, day, servings, done, notes, rating);
+  int get hashCode => Object.hash(
+    id,
+    recipeId,
+    recipe,
+    day,
+    servings,
+    done,
+    notes,
+    rating,
+    dayOfWeek,
+  );
 }

@@ -81,6 +81,10 @@ class _MealPlanFormScreenState extends State<MealPlanFormScreen> {
                   : _notesCtrl.text.trim(),
               servings: _servings,
               day: _day,
+              // A plan added for a weekday keeps one that matches its date;
+              // plans without one stay without (the date says it all).
+              dayOfWeek: () =>
+                  widget.initialPlan?.dayOfWeek == null ? null : _day.weekday,
             );
     try {
       final saved = widget.initialPlan == null
