@@ -93,4 +93,5 @@ Check the layering: `./tool/check_layers.sh` prints nothing when only
 - [x] 11. Symbols for 1.0.1+2 archived (R43)
 - [x] 12. Adaptive icon, Android 12 splash, label "Meal Planner", INTERNET permission, iOS display name (R42)
 - [x] 13. Release APK installed on a device; sign-in, catalogue, collection, settings, About checked (R43)
-- [x] 14. CHANGELOG, TEAM, packages, trace and README updated for this version; v1.0.0 and v1.0.1 released on GitHub (R44, R45)
+- [x] 14. CHANGELOG, TEAM, packages, trace and README updated for this version (R44, R45)
+- [x]  Two GitHub Releases (v1.0.0 source-only, v1.0.1 with arm64 APK attached) — published 2026-12-09
