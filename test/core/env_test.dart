@@ -16,7 +16,31 @@ void main() {
     });
 
     test('without --dart-define=ENV the build is prod', () {
-      expect(Env.fromEnvironment(), same(Env.prod));
+      // Holds with and without --dart-define=USE_FAKES=true.
+      expect(Env.fromEnvironment().name, 'prod');
+      expect(Env.fromEnvironment().mealDbHost, Env.prod.mealDbHost);
+    });
+  });
+
+  group('Env.useFakes (F11)', () {
+    test('off by default', () {
+      expect(Env.prod.useFakes, isFalse);
+      expect(Env.dev.useFakes, isFalse);
+      expect(Env.resolve(name: 'prod', useFakes: false), same(Env.prod));
+      expect(Env.resolve(name: 'dev', useFakes: false), same(Env.dev));
+    });
+
+    test('USE_FAKES=true keeps the env name and hosts, turns fakes on', () {
+      final env = Env.resolve(name: 'dev', useFakes: true);
+
+      expect(env.useFakes, isTrue);
+      expect(env.name, 'dev');
+      expect(env.mealDbHost, Env.dev.mealDbHost);
+      expect(env.mockApiHost, Env.dev.mockApiHost);
+    });
+
+    test('an unknown ENV falls back to prod, fakes or not', () {
+      expect(Env.resolve(name: 'staging', useFakes: true).name, 'prod');
     });
   });
 }

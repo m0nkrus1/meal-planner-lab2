@@ -20,6 +20,7 @@ class ApiClient {
     required this.host,
     this.basePath = '',
     SecureStore? storage,
+    this.onUnauthorized,
     this.timeout = defaultTimeout,
   })
     // Public param name 'storage', private field '_storage'; the lint's
@@ -34,11 +35,13 @@ class ApiClient {
     required String host,
     String basePath = '',
     SecureStore? storage,
+    void Function()? onUnauthorized,
   }) => ApiClient(
     http.Client(),
     host: host,
     basePath: basePath,
     storage: storage,
+    onUnauthorized: onUnauthorized,
   );
 
   /// The one place to change the timeout (defence task 3).
@@ -51,6 +54,11 @@ class ApiClient {
   final String basePath;
   final Duration timeout;
   final SecureStore? _storage;
+
+  /// F3: called on every 401, before [UnauthorizedException] is thrown. The
+  /// composition root passes AuthNotifier.signOut, so an expired token sends
+  /// the user back to the login screen. The catalogue client gets none.
+  final void Function()? onUnauthorized;
 
   Future<Object?> get(String path, {Map<String, String>? query}) =>
       _send('GET', path, query: query);
@@ -116,7 +124,10 @@ class ApiClient {
   void _check(http.Response response) {
     final code = response.statusCode;
     if (code >= 200 && code < 300) return;
-    if (code == 401) throw const UnauthorizedException();
+    if (code == 401) {
+      onUnauthorized?.call();
+      throw const UnauthorizedException();
+    }
     if (code == 404) throw const NotFoundException();
     if (code >= 500) throw ServerException(code);
     if (code >= 400) throw ClientErrorException(code);

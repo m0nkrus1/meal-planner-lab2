@@ -57,6 +57,13 @@ class _AboutScreenState extends State<AboutScreen> {
                 subtitle: Text(_env.name),
               ),
               ListTile(
+                leading: const Icon(Icons.storage_outlined),
+                title: const Text('Данные'),
+                subtitle: Text(
+                  _env.useFakes ? 'фейки (USE_FAKES, без сети)' : 'сеть',
+                ),
+              ),
+              ListTile(
                 leading: const Icon(Icons.restaurant_menu),
                 title: const Text('Хост каталога'),
                 subtitle: Text(_env.mealDbHost),

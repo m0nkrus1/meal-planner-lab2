@@ -26,7 +26,7 @@ Solo: feature branches, PRs with self-review description, squash merge to main.
 - Catalogue client built without SecureStore so it cannot leak the token (R9). — Rauan
 - Timeout 10s in ApiClient.defaultTimeout, single place (defence task 3). — Rauan
 - ModelParseException carries resource.field for R15; TypeError has no JSON key so field is the position in the payload. — Rauan
-- buildDependencies lives in core/dependencies.dart and is called only from main.dart, the composition root (R19); tests build their own Dependencies with fakes. — Rauan
+- buildDependencies lives in lib/main.dart, the composition root (R19); core/dependencies.dart keeps only the Dependencies class and ApiClientFactory. Tests build their own Dependencies with fakes. — Rauan
 - Provider: watch in build, read in callbacks, select on CollectionBadge (R18 + defence task 9). — Rauan
 - Settings read before runApp to avoid theme flash (R20). — Rauan
 - Cache only on NoConnectionException; 500/404 is a real answer (R30). — Rauan

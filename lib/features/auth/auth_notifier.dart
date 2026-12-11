@@ -56,7 +56,11 @@ class AuthNotifier extends ChangeNotifier {
 
   /// Deletes the token (R29). If the store cannot delete it the user stays
   /// signed in and the PlatformException reaches the caller.
+  ///
+  /// Idempotent: several requests can fail with 401 at once (F3), and each
+  /// calls signOut. Once signed out, the rest do nothing.
   Future<void> signOut() async {
+    if (_state is AuthSignedOut) return;
     await _storage.deleteToken();
     _emit(const AuthSignedOut());
   }

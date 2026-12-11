@@ -9,6 +9,7 @@ import 'package:meal_planner/main.dart';
 import '../../core/api/fake_secure_store.dart';
 import '../../core/api/gated_secure_store.dart';
 import '../../core/fake_dependencies.dart';
+import 'loaded_auth.dart';
 import '../settings/fake_settings.dart';
 
 Future<void> pumpApp(WidgetTester tester, SecureStore store) async {
@@ -16,7 +17,7 @@ Future<void> pumpApp(WidgetTester tester, SecureStore store) async {
   await tester.pumpWidget(
     MealPlannerApp(
       deps: fakeDependencies(),
-      storage: store,
+      auth: loadedAuth(store),
       settings: settings,
     ),
   );

@@ -181,6 +181,19 @@ void main() {
       expect(notifier.state, isA<AuthSignedIn>());
       expect(store.token, 'fake-jwt-alice');
     });
+
+    test('is idempotent: a second signOut does not notify (F3)', () async {
+      final notifier = build(FakeSecureStore('fake-jwt-alice'));
+      await notifier.load();
+      var notified = 0;
+      notifier.addListener(() => notified++);
+
+      await notifier.signOut();
+      await notifier.signOut();
+
+      expect(notifier.state, isA<AuthSignedOut>());
+      expect(notified, 1);
+    });
   });
 
   group('dispose during load (R12)', () {

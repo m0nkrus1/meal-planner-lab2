@@ -4,9 +4,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:meal_planner/core/api/api_client.dart';
+import 'package:meal_planner/core/api/api_exception.dart';
 import 'package:meal_planner/core/api/secure_store.dart';
 import 'package:meal_planner/core/dependencies.dart';
+import 'package:meal_planner/main.dart';
+import 'package:meal_planner/fake_seed.dart';
+import 'package:meal_planner/features/auth/auth_notifier.dart';
+import 'package:meal_planner/features/auth/auth_state.dart';
 import 'package:meal_planner/features/catalogue/catalogue_cache.dart';
+import 'package:meal_planner/features/catalogue/fake_catalogue_repository.dart';
+import 'package:meal_planner/features/catalogue/http_catalogue_repository.dart';
+import 'package:meal_planner/features/collection/fake_meal_plan_repository.dart';
+import 'package:meal_planner/features/collection/http_meal_plan_repository.dart';
+import 'package:meal_planner/features/collection/meal_plan.dart';
 
 import 'api/fake_secure_store.dart';
 
@@ -19,8 +29,13 @@ Dependencies build(
   List<http.Request> seen, {
   SecureStore? storage,
   String body = '{"meals": null}',
+  int status = 200,
+  AuthNotifier? auth,
   CatalogueCache? catalogueCache,
+  bool useFakes = false,
 }) => buildDependencies(
+  useFakes: useFakes,
+  auth: auth,
   mealDbHost: mealDbHost,
   apiHost: apiHost,
   storage: storage,
@@ -30,18 +45,20 @@ Dependencies build(
         required String host,
         required String basePath,
         SecureStore? storage,
+        void Function()? onUnauthorized,
       }) => ApiClient(
         MockClient((request) async {
           seen.add(request);
           return http.Response(
             body,
-            200,
+            status,
             headers: {'content-type': 'application/json'},
           );
         }),
         host: host,
         basePath: basePath,
         storage: storage,
+        onUnauthorized: onUnauthorized,
       ),
 );
 
@@ -136,6 +153,45 @@ void main() {
     );
   });
 
+  group('401 signs out (F3)', () {
+    Future<(FakeSecureStore, AuthNotifier)> signedIn() async {
+      final store = FakeSecureStore('secret');
+      final auth = AuthNotifier(store);
+      addTearDown(auth.dispose);
+      await auth.load();
+      return (store, auth);
+    }
+
+    test('a 401 from the collection client signs the user out', () async {
+      final (store, auth) = await signedIn();
+      final deps = build([], storage: store, auth: auth, status: 401);
+
+      await expectLater(
+        deps.collectionApi.get('/x'),
+        throwsA(isA<UnauthorizedException>()),
+      );
+      await pumpEventQueue(); // signOut runs unawaited
+
+      expect(auth.state, isA<AuthSignedOut>());
+      expect(store.token, isNull);
+      expect(deps.authNotifier, same(auth));
+    });
+
+    test('a 401 from the catalogue client does not sign out (R9)', () async {
+      final (store, auth) = await signedIn();
+      final deps = build([], storage: store, auth: auth, status: 401);
+
+      await expectLater(
+        deps.catalogueApi.get('/x'),
+        throwsA(isA<UnauthorizedException>()),
+      );
+      await pumpEventQueue();
+
+      expect(auth.state, isA<AuthSignedIn>());
+      expect(store.token, 'secret');
+    });
+  });
+
   group('catalogue cache (R30)', () {
     test('Dependencies has a CatalogueCache by default', () {
       final deps = build([]);
@@ -149,6 +205,60 @@ void main() {
       final deps = build([], catalogueCache: cache);
 
       expect(deps.catalogueCache, same(cache));
+    });
+  });
+
+  group('USE_FAKES (F11)', () {
+    test('by default both repositories are the HTTP ones', () {
+      final deps = build([]);
+
+      expect(deps.catalogueRepository, isA<HttpCatalogueRepository>());
+      expect(deps.collectionRepository, isA<HttpMealPlanRepository>());
+    });
+
+    test('useFakes: both repositories are fakes with seed data', () {
+      final deps = build([], useFakes: true);
+
+      expect(deps.catalogueRepository, isA<FakeCatalogueRepository>());
+      expect(deps.collectionRepository, isA<FakeMealPlanRepository>());
+    });
+
+    test('useFakes: the whole main flow sends no HTTP request', () async {
+      final seen = <http.Request>[];
+      final deps = build(
+        seen,
+        storage: FakeSecureStore('secret'),
+        useFakes: true,
+      );
+
+      final all = await deps.catalogueRepository.searchMeals('');
+      expect(all, fakeMeals);
+      final found = await deps.catalogueRepository.searchMeals('teriyaki');
+      expect(found.map((m) => m.name), [
+        'Teriyaki Chicken Casserole',
+        'Honey Teriyaki Salmon',
+      ]);
+      final meal = await deps.catalogueRepository.getMealById('52771');
+      expect(meal.ingredients, isNotEmpty);
+
+      final plans = await deps.collectionRepository.getAll();
+      expect(plans, hasLength(3));
+      final created = await deps.collectionRepository.create(
+        MealPlan(
+          recipeId: meal.id,
+          recipe: meal.name,
+          day: DateTime(2026, 12, 11),
+          servings: 2,
+          done: false,
+        ),
+      );
+      final id = created.id;
+      expect(id, isNotNull);
+      await deps.collectionRepository.update(created.copyWith(done: true));
+      await deps.collectionRepository.delete(id ?? '');
+      expect(await deps.collectionRepository.getAll(), hasLength(3));
+
+      expect(seen, isEmpty);
     });
   });
 }
