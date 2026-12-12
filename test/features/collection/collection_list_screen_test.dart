@@ -405,4 +405,124 @@ void main() {
       expect(find.text('Done monday'), findsOneWidget);
     });
   });
+
+  group('mark as cooked (R23, R26)', () {
+    Checkbox checkbox(WidgetTester tester) =>
+        tester.widget<Checkbox>(find.byType(Checkbox));
+
+    /// The screen with [plans] loaded through the gate (load #0 done).
+    Future<GatedMealPlanRepository> openWith(
+      WidgetTester tester,
+      List<MealPlan> plans,
+    ) async {
+      final repo = GatedMealPlanRepository();
+      await pumpScreen(tester, repo);
+      await tester.pump(); // the post-frame load starts
+      repo.completeLoadAt(0, plans);
+      await tester.pump();
+      return repo;
+    }
+
+    testWidgets('a tap updates done on the server, reloads, shows «Готово»', (
+      tester,
+    ) async {
+      final repo = await openWith(tester, [plan('a', 'Soup')]);
+      expect(find.text('Запланировано'), findsOneWidget);
+
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      expect(repo.updateCount, 1);
+      expect(repo.updated.single.id, 'a');
+      expect(repo.updated.single.done, isTrue);
+
+      repo.completeUpdateAt(0);
+      await tester.pump();
+      expect(repo.loadCount, 2, reason: 'the list reloads from the server');
+
+      repo.completeLoadAt(1, [plan('a', 'Soup').copyWith(done: true)]);
+      await tester.pumpAndSettle();
+      expect(find.text('Готово'), findsOneWidget);
+      expect(checkbox(tester).value, isTrue);
+    });
+
+    testWidgets('the checkbox is disabled while the request is in flight', (
+      tester,
+    ) async {
+      final repo = await openWith(tester, [plan('a', 'Soup')]);
+      expect(checkbox(tester).onChanged, isNotNull);
+
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      expect(checkbox(tester).onChanged, isNull);
+
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      expect(repo.updateCount, 1, reason: 'a second tap sends nothing');
+    });
+
+    testWidgets('a failed update: SnackBar, the list stays, no ErrorView', (
+      tester,
+    ) async {
+      final repo = await openWith(tester, [plan('a', 'Soup')]);
+
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      repo.failUpdateAt(0, const ServerException(503));
+      await tester.pump();
+      await tester.pump(); // the SnackBar animates in
+
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('Сервер недоступен (код 503).'), findsOneWidget);
+      expect(find.byType(ErrorView), findsNothing);
+      expect(find.byType(MealPlanCard), findsOneWidget);
+      expect(checkbox(tester).value, isFalse);
+      expect(checkbox(tester).onChanged, isNotNull, reason: 'enabled again');
+      expect(repo.loadCount, 1, reason: 'a failure does not reload');
+    });
+
+    testWidgets('a plan without an id: the checkbox is disabled', (
+      tester,
+    ) async {
+      final draft = MealPlan(
+        recipeId: '1',
+        recipe: 'Draft',
+        day: DateTime(2099, 1, 1),
+        servings: 2,
+        done: false,
+      );
+      final repo = await openWith(tester, [draft]);
+
+      expect(checkbox(tester).onChanged, isNull);
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      expect(repo.updateCount, 0);
+    });
+
+    testWidgets('a cooked plan shows under «done» and hides under «planned»', (
+      tester,
+    ) async {
+      final repo = FakeMealPlanRepository(plans: [plan('a', 'Soup')]);
+      await pumpScreen(tester, repo);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(Checkbox));
+      await tester.pumpAndSettle();
+      expect((await repo.getAll()).single.done, isTrue);
+
+      final settings = tester
+          .element(find.byType(CollectionListScreen))
+          .read<SettingsNotifier>();
+      settings.setDefaultFilter('done');
+      await tester.pump();
+      expect(find.text('Soup'), findsOneWidget);
+
+      settings.setDefaultFilter('planned');
+      await tester.pump();
+      expect(find.text('Soup'), findsNothing);
+      expect(
+        find.textContaining('Нет планов для выбранного фильтра'),
+        findsOneWidget,
+      );
+    });
+  });
 }

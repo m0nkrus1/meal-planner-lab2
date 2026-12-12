@@ -2,6 +2,13 @@
 
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- Mark a plan as cooked: a checkbox on the collection card (strikes the title,
+  status chip «Готово»); disabled while the request is in flight, a failure
+  shows a SnackBar and keeps the list
+
 ## [1.0.1+2] - 2026-12-09
 
 ### Released

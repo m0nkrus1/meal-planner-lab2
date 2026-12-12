@@ -17,3 +17,4 @@
 | String.fromEnvironment only in lib/core/env.dart | Rauan | Reading defines across files: hosts not in one place (R41) |
 | Release APK with --split-per-abi --obfuscate, symbols archived | Rauan | One fat APK without obfuscation: bigger, unreadable traces lost (R43) |
 | USE_FAKES switches repositories in buildDependencies | Rauan | Fakes in main.dart with if: composition logic in two places |
+| Чекбокс на карточке, апдейт через репозиторий с SnackBar на ошибку | Rauan | notifier.update: при ошибке весь список превращается в ErrorView, пользователь теряет экран |
