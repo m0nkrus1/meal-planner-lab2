@@ -72,6 +72,16 @@ void main() {
       expect(await repo.getAll(), hasLength(2));
     });
 
+    test('update keeps done, and the next getAll returns it', () async {
+      final repo = build();
+
+      await repo.update(plan('a', 'Soup').copyWith(done: true));
+
+      final all = await repo.getAll();
+      expect(all.firstWhere((p) => p.id == 'a').done, isTrue);
+      expect(all.firstWhere((p) => p.id == 'b').done, isFalse);
+    });
+
     test('update of an unknown id throws NotFoundException', () async {
       final repo = build();
 
